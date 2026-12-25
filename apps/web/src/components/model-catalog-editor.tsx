@@ -1,0 +1,321 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  MODEL_CAPABILITIES,
+  mergeFetchedModels,
+  protocolsFor,
+  setModelCapability,
+  setModelProtocol,
+  upsertManualModel,
+  type CatalogModel,
+  type ModelCapability,
+  type ModelProtocol,
+  type ModelSource,
+} from "@/lib/model-catalog";
+import { IconPlus, IconRefresh, IconSearch, IconTrash } from "./icons";
+import { Button, FeedbackText, Section, Switch, TextInput, type Feedback } from "./settings-ui";
+
+const SOURCE_LABEL: Record<ModelSource, string> = {
+  preset: "内置",
+  fetched: "拉取",
+  manual: "手填",
+};
+
+const CAPABILITY_TONE: Record<ModelCapability, string> = {
+  chat: "bg-sky-500/12 text-sky-300",
+  image: "bg-emerald-500/12 text-emerald-300",
+  video: "bg-amber-500/12 text-amber-300",
+  audio: "bg-violet-500/12 text-violet-300",
+};
+
+const SELECT_CLASS =
+  "h-7 cursor-pointer rounded-md border-0 px-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-white/30";
+
+/**
+ * 渠道的模型清单：拉取 /models 或手填，再按需启用、改用途和调用协议。
+ * 首页和工具只按用途读取启用的模型。切换渠道时请用 key 重新挂载。
+ */
+export function ModelCatalogEditor({
+  channelId,
+  models,
+  credentials,
+  onChange,
+}: {
+  channelId: string;
+  models: CatalogModel[];
+  /** 渠道没有 OpenAI 兼容的 /models 时传 null，只能手动添加。 */
+  credentials: { baseUrl: string; apiKey: string } | null;
+  onChange: (models: CatalogModel[]) => void;
+}) {
+  const [fetching, setFetching] = useState(false);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [query, setQuery] = useState("");
+  const [capability, setCapability] = useState<"all" | ModelCapability>("all");
+  const [adding, setAdding] = useState(false);
+  const [manualId, setManualId] = useState("");
+  const [manualName, setManualName] = useState("");
+
+  const counts = useMemo(() => {
+    const result: Record<"all" | ModelCapability, number> = { all: models.length, chat: 0, image: 0, video: 0, audio: 0 };
+    for (const model of models) result[model.capability] += 1;
+    return result;
+  }, [models]);
+  const visible = useMemo(() => visibleModels(models, capability, query), [models, capability, query]);
+  const enabledCount = models.filter((model) => model.enabled).length;
+  const canFetch = Boolean(credentials?.baseUrl.trim() && credentials.apiKey.trim());
+  const truncated = models.length > visible.length && !query.trim() && capability === "all";
+
+  function updateModel(id: string, patch: (model: CatalogModel) => CatalogModel) {
+    onChange(models.map((model) => (model.id === id ? patch(model) : model)));
+  }
+
+  async function fetchModels() {
+    setFetching(true);
+    setFeedback(null);
+    try {
+      const response = await fetch("/api/openai/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(credentials),
+      });
+      const result = (await response.json()) as { ok: boolean; error?: string; models?: string[] };
+      if (!result.ok) {
+        setFeedback({ ok: false, text: result.error || "拉取失败" });
+        return;
+      }
+      const ids = result.models || [];
+      const merged = mergeFetchedModels(models, ids, channelId);
+      onChange(merged.models);
+      setFeedback({
+        ok: true,
+        text:
+          ids.length === 0
+            ? "连接成功，但渠道没有返回模型列表，请手动添加模型 ID。"
+            : `拉到 ${ids.length} 个模型${merged.added ? `，新加入 ${merged.added} 个。图片、视频和音频已打开，对话模型默认关闭` : ""}。`,
+      });
+    } catch {
+      setFeedback({ ok: false, text: "无法请求本地代理" });
+    } finally {
+      setFetching(false);
+    }
+  }
+
+  function addManual() {
+    const id = manualId.trim();
+    if (!id) {
+      setFeedback({ ok: false, text: "请填写模型 ID" });
+      return;
+    }
+    onChange(upsertManualModel(models, id, manualName, channelId));
+    setManualId("");
+    setManualName("");
+    setAdding(false);
+    setFeedback({ ok: true, text: `已添加 ${manualName.trim() || id}，请确认它的用途。` });
+  }
+
+  return (
+    <Section
+      title="模型"
+      description={`已启用 ${enabledCount} / 共 ${models.length} 个 · 首页和工具只显示已启用的模型。每个模型单独选协议；名称只用来预填，不对就改。`}
+      actions={
+        <>
+          <Button onClick={() => setAdding((current) => !current)}>
+            <IconPlus className="size-3.5" />
+            手动添加
+          </Button>
+          {credentials ? (
+            <Button onClick={fetchModels} disabled={fetching || !canFetch}>
+              <IconRefresh className={`size-3.5 ${fetching ? "animate-spin" : ""}`} />
+              {fetching ? "拉取中…" : "拉取模型列表"}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      {adding ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/6 bg-white/[0.02] px-5 py-3">
+          <div className="min-w-48 flex-[2]">
+            <TextInput value={manualId} onChange={setManualId} onEnter={addManual} placeholder="模型 ID，与渠道文档或控制台里的一致" />
+          </div>
+          <div className="min-w-32 flex-1">
+            <TextInput value={manualName} onChange={setManualName} onEnter={addManual} placeholder="显示名（可空）" />
+          </div>
+          <Button variant="primary" onClick={addManual}>
+            添加
+          </Button>
+          <Button onClick={() => setAdding(false)}>取消</Button>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+        <div className="flex rounded-lg bg-black/30 p-0.5">
+          <FilterTab active={capability === "all"} label="全部" count={counts.all} onClick={() => setCapability("all")} />
+          {MODEL_CAPABILITIES.map((item) => (
+            <FilterTab
+              key={item.id}
+              active={capability === item.id}
+              label={item.label}
+              count={counts[item.id]}
+              onClick={() => setCapability(item.id)}
+            />
+          ))}
+        </div>
+        <div className="relative w-56">
+          <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索模型名称或 ID"
+            className="h-8 w-full rounded-lg border border-white/8 bg-black/30 pl-8 pr-3 text-xs text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/25"
+          />
+        </div>
+      </div>
+      {feedback ? (
+        <div className="px-5 pt-3">
+          <FeedbackText feedback={feedback} />
+        </div>
+      ) : null}
+
+      <div className="px-2 pb-2 pt-3">
+        {models.length === 0 ? (
+          <EmptyHint
+            text={
+              credentials
+                ? "还没有模型。点「拉取模型列表」一次拉取全部，或手动添加模型 ID。"
+                : "还没有模型。这个渠道不能拉取列表，请手动添加模型 ID。"
+            }
+          />
+        ) : visible.length === 0 ? (
+          <EmptyHint text="没有匹配的模型。" />
+        ) : (
+          <div>
+            {visible.map((model) => (
+              <ModelRow
+                key={model.id}
+                model={model}
+                onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
+                onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
+                onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
+                onRemove={() => onChange(models.filter((item) => item.id !== model.id))}
+              />
+            ))}
+          </div>
+        )}
+        {truncated ? (
+          <p className="px-3 pb-1 pt-2 text-[11px] text-zinc-600">未启用的模型只显示前 80 个，可以用搜索或分类找到其余模型。</p>
+        ) : null}
+      </div>
+    </Section>
+  );
+}
+
+function ModelRow({
+  model,
+  onToggle,
+  onCapability,
+  onProtocol,
+  onRemove,
+}: {
+  model: CatalogModel;
+  onToggle: () => void;
+  onCapability: (capability: ModelCapability) => void;
+  onProtocol: (protocol: ModelProtocol) => void;
+  onRemove: () => void;
+}) {
+  const protocols = protocolsFor(model.capability);
+  const detail = [model.name !== model.id ? model.id : "", model.note].filter(Boolean).join(" · ");
+  return (
+    <div className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-white/[0.03]">
+      <Switch checked={model.enabled} onChange={onToggle} label={`启用 ${model.name}`} />
+      <div className="min-w-0 flex-1">
+        <div className={`truncate text-sm ${model.enabled ? "text-zinc-100" : "text-zinc-400"}`}>{model.name}</div>
+        {detail ? <div className="mt-0.5 truncate text-xs text-zinc-600">{detail}</div> : null}
+      </div>
+      <div className="w-32 shrink-0">
+        {protocols.length > 1 ? (
+          <select
+            value={model.protocol}
+            onChange={(event) => onProtocol(event.target.value as ModelProtocol)}
+            aria-label={`${model.name} 的协议`}
+            title={protocols.find((item) => item.id === model.protocol)?.path}
+            className={`${SELECT_CLASS} w-full bg-transparent text-zinc-400 hover:bg-white/6 hover:text-zinc-200`}
+          >
+            {protocols.map((item) => (
+              <option key={item.id} value={item.id} className="bg-zinc-900 text-zinc-100">
+                {item.label}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </div>
+      <select
+        value={model.capability}
+        onChange={(event) => onCapability(event.target.value as ModelCapability)}
+        aria-label={`${model.name} 的用途`}
+        className={`${SELECT_CLASS} w-16 shrink-0 ${CAPABILITY_TONE[model.capability]}`}
+      >
+        {MODEL_CAPABILITIES.map((item) => (
+          <option key={item.id} value={item.id} className="bg-zinc-900 text-zinc-100">
+            {item.label}
+          </option>
+        ))}
+      </select>
+      <span className="w-8 shrink-0 text-center text-[11px] text-zinc-600">{SOURCE_LABEL[model.source]}</span>
+      {model.source === "preset" ? (
+        <span className="size-7 shrink-0" aria-hidden />
+      ) : (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`移除 ${model.name}`}
+          className="grid size-7 shrink-0 place-items-center rounded-md text-zinc-600 opacity-0 hover:bg-white/8 hover:text-rose-300 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <IconTrash className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FilterTab({
+  active,
+  label,
+  count,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex h-7 items-center gap-1.5 rounded-md px-3 text-xs transition-colors ${
+        active ? "bg-white/12 text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
+      }`}
+    >
+      {label}
+      <span className={active ? "text-zinc-400" : "text-zinc-600"}>{count}</span>
+    </button>
+  );
+}
+
+function EmptyHint({ text }: { text: string }) {
+  return <p className="px-3 py-8 text-center text-sm text-zinc-600">{text}</p>;
+}
+
+function visibleModels(models: CatalogModel[], capability: "all" | ModelCapability, query: string) {
+  const needle = query.trim().toLowerCase();
+  const matched = models.filter(
+    (model) =>
+      (capability === "all" || model.capability === capability) &&
+      (!needle || model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle)),
+  );
+  const enabled = matched.filter((model) => model.enabled);
+  const rest = matched.filter((model) => !model.enabled);
+  const limit = needle || capability !== "all" ? 200 : 80;
+  return [...enabled, ...rest.slice(0, limit)];
+}

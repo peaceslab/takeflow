@@ -1,0 +1,63 @@
+import type { ImageQuality, ImageRatio, ImageResolution } from "@/lib/image-models";
+
+export type ProviderAuth = { baseUrl: string; apiKey: string };
+
+export type TaskStatus = "queued" | "processing" | "completed" | "failed";
+
+export type ImageRequest = {
+  model: string;
+  prompt: string;
+  resolution: ImageResolution;
+  ratio: ImageRatio;
+  quality: ImageQuality;
+  /** http(s) 地址或 data URL。 */
+  references: string[];
+};
+
+/** 一次只出一张：同步接口直接给图，异步接口给任务 ID。 */
+export type ImageJob = { images: string[]; taskId?: string };
+
+export type ImageTaskResult = { status: TaskStatus; images?: string[]; error?: string };
+
+export type VideoGenerateMode = "text-to-video" | "image-to-video" | "multi-image-reference";
+
+export type VideoRequest = {
+  model: string;
+  prompt: string;
+  resolution: string;
+  ratio: string;
+  duration: number;
+  images: string[];
+  /** 文生 / 首尾帧 / 参考图。未传时由协议按图片数量推断。 */
+  mode?: VideoGenerateMode;
+  /** 方舟 Seedance 2.x 的 generate_audio。未传时保持开启。 */
+  hasSound?: boolean;
+};
+
+export type VideoTaskResult = { status: TaskStatus; videos?: string[]; progress?: string; error?: string };
+
+/** 名称和接口路径登记在 protocols.ts，这里只有实现。 */
+export type ImageProvider<Id extends string = string> = {
+  id: Id;
+  capability: "image";
+  generate(auth: ProviderAuth, request: ImageRequest): Promise<ImageJob>;
+  /** 只有会返回任务 ID 的协议需要实现。 */
+  query?(auth: ProviderAuth, taskId: string): Promise<ImageTaskResult>;
+};
+
+export type VideoProvider<Id extends string = string> = {
+  id: Id;
+  capability: "video";
+  create(auth: ProviderAuth, request: VideoRequest): Promise<{ taskId: string }>;
+  query(auth: ProviderAuth, taskId: string): Promise<VideoTaskResult>;
+};
+
+/** 上游错误。message 直接展示给用户，status 作为接口响应码。 */
+export class ProviderError extends Error {
+  constructor(
+    message: string,
+    readonly status = 502,
+  ) {
+    super(message);
+  }
+}

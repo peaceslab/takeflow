@@ -1,0 +1,20 @@
+export type ReversePromptResult = {
+  sourceImageUrl: string;
+  lensDescription: string;
+  motion: string;
+  compositionAngle: string;
+  cameraSpecs: string;
+  shotSize: string;
+  narrativeAtmosphere: string;
+  coreTone: string;
+  emotionalTone: string;
+  chinesePrompt: string;
+  chineseNegativePrompt: string;
+  englishPrompt: string;
+  englishNegativePrompt: string;
+  movieStyle: string;
+  tags: string[];
+  colors: string[];
+  chineseTonePrompt: string;
+  englishTonePrompt: string;
+};

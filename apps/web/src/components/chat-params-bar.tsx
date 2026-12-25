@@ -1,0 +1,235 @@
+"use client";
+
+import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { BrandLogo } from "./brand-logo";
+import { IconCheck, IconChevron } from "./icons";
+import {
+  chatMenuItems,
+  chatSelectionId,
+  displayChatModelName,
+  type ChatMenuItem,
+  type ChatParams,
+} from "@/lib/chat-models";
+import { CHANNELS_CHANGED_EVENT, loadChannelSettings } from "@/lib/settings-store";
+import { useWorkspace } from "@/lib/workspace-context";
+
+export function ChatParamsBar({
+  upward = true,
+  chatParams: controlledParams,
+  setChatParams: controlledSet,
+}: {
+  upward?: boolean;
+  chatParams?: ChatParams;
+  setChatParams?: (patch: Partial<ChatParams>) => void;
+}) {
+  if (controlledParams && controlledSet) {
+    return (
+      <ChatParamsBarView
+        upward={upward}
+        chatParams={controlledParams}
+        setChatParams={controlledSet}
+      />
+    );
+  }
+  return <WorkspaceChatParamsBar upward={upward} />;
+}
+
+function WorkspaceChatParamsBar({ upward }: { upward: boolean }) {
+  const { chatParams, setChatParams } = useWorkspace();
+  return <ChatParamsBarView upward={upward} chatParams={chatParams} setChatParams={setChatParams} />;
+}
+
+function ChatParamsBarView({
+  upward,
+  chatParams,
+  setChatParams,
+}: {
+  upward: boolean;
+  chatParams: ChatParams;
+  setChatParams: (patch: Partial<ChatParams>) => void;
+}) {
+  const [items, setItems] = useState<ChatMenuItem[]>([]);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    function refresh() {
+      const settings = loadChannelSettings();
+      setItems(chatMenuItems(settings, settings.ollama.models));
+      setSettingsReady(true);
+    }
+    refresh();
+    window.addEventListener(CHANNELS_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(CHANNELS_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
+
+  const selected = chatSelectionId(chatParams);
+
+  useEffect(() => {
+    if (!settingsReady || items.length === 0) return;
+    if (items.some((item) => item.id === selected)) return;
+    setChatParams({ channel: items[0].channel, model: items[0].model });
+  }, [settingsReady, items, selected, setChatParams]);
+
+  if (!settingsReady) {
+    return <span className="inline-block h-8" aria-hidden />;
+  }
+
+  if (items.length === 0) {
+    return (
+      <span className="px-2 text-[13px] text-amber-300">
+        请连接对话模型或 Ollama
+      </span>
+    );
+  }
+
+  const current = items.find((item) => item.id === selected);
+
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <FloatMenu
+        upward={upward}
+        wide
+        title="对话模型"
+        open={open}
+        onToggle={() => setOpen((value) => !value)}
+        onClose={() => setOpen(false)}
+        label={current?.label || displayChatModelName(chatParams.model)}
+        logoSource={chatParams.channel === "ollama" ? "ollama" : chatParams.model}
+        listLogo
+        items={items.map((item) => ({
+          id: item.id,
+          label: item.label,
+          desc: item.desc,
+          channel: item.channelName,
+        }))}
+        value={selected}
+        onSelect={(id) => {
+          const picked = items.find((item) => item.id === id);
+          if (!picked) return;
+          setChatParams({ channel: picked.channel, model: picked.model });
+          setOpen(false);
+        }}
+      />
+    </div>
+  );
+}
+
+function FloatMenu({
+  upward = true,
+  wide,
+  title,
+  open,
+  onToggle,
+  onClose,
+  label,
+  logoSource,
+  listLogo,
+  items,
+  value,
+  onSelect,
+}: {
+  upward?: boolean;
+  wide?: boolean;
+  title?: string;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  label: string;
+  logoSource?: string;
+  listLogo?: boolean;
+  items: Array<{ id: string; label: string; desc?: string; channel?: string }>;
+  value: string;
+  onSelect: (id: string) => void;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (buttonRef.current?.contains(target) || panelRef.current?.contains(target)) {
+        return;
+      }
+      onClose();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open, onClose]);
+
+  const panel = open
+    ? createPortal(
+        <div
+          ref={panelRef}
+          style={{
+            position: "fixed",
+            left: Math.max(
+              12,
+              Math.min(anchor?.left || 12, window.innerWidth - (wide ? 352 : 212)),
+            ),
+            ...(upward
+              ? { bottom: window.innerHeight - (anchor?.top || 0) + 8 }
+              : { top: (anchor?.bottom || 0) + 8 }),
+            width: wide ? 340 : 200,
+          }}
+          className="tf-scroll-hide z-[80] max-h-80 overflow-y-auto rounded-2xl border border-white/10 bg-[#222226] p-1.5 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
+        >
+          {title ? <div className="px-3 py-2 text-xs text-zinc-500">{title}</div> : null}
+          {items.map((item, index) => {
+            const selected = item.id === value;
+            const showChannel = Boolean(item.channel) && item.channel !== items[index - 1]?.channel;
+            return (
+              <Fragment key={item.id}>
+                {showChannel ? (
+                  <div className="px-3 pb-1 pt-2 text-[11px] tracking-wide text-zinc-500">{item.channel}</div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => onSelect(item.id)}
+                  className={`flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left ${
+                    selected ? "bg-white/8" : "hover:bg-white/6"
+                  }`}
+                >
+                  {listLogo ? <BrandLogo source={item.id} className="mt-0.5 size-5" /> : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm text-zinc-100">{item.label}</span>
+                    {item.desc ? (
+                      <span className="mt-1 block text-xs leading-5 text-zinc-500">{item.desc}</span>
+                    ) : null}
+                  </span>
+                  {selected ? <IconCheck className="mt-0.5 text-zinc-200" /> : null}
+                </button>
+              </Fragment>
+            );
+          })}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={(event) => {
+          setAnchor(event.currentTarget.getBoundingClientRect());
+          onToggle();
+        }}
+        className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[13px] text-zinc-300 hover:bg-white/8"
+      >
+        {logoSource ? <BrandLogo source={logoSource} className="size-3.5" /> : null}
+        <span className="max-w-[9rem] truncate">{label}</span>
+        <IconChevron className="text-zinc-500" />
+      </button>
+      {panel}
+    </>
+  );
+}

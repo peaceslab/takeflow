@@ -1,0 +1,429 @@
+/* ========================================
+   ReactFlow CSS 变量定义
+   ======================================== */
+.react-flow {
+  --xy-node-group-background-color-default: #5353534e;
+  --xy-edge-stroke-default: #ffffff60;
+  --xy-resize-background-color-default: transparent;
+  --xy-edge-stroke-selected-default: #ffffff;
+  /* 框选背景由 .react-flow__selection 直接控制 */
+  --xy-selection-background-color: transparent;
+}
+
+/* 线 hover 时使用与选中相同的颜色（由自定义边组件 isHovered 状态驱动，比 :hover 更可靠） */
+.react-flow__edge .react-flow__edge-path {
+  transition: stroke 0.15s ease;
+}
+
+/* 查看模式：节点内容仍可查看/滚动/复制，连接点不响应编辑类点击。 */
+.flow-readonly .react-flow__handle {
+  pointer-events: none;
+}
+
+.flow-readonly .react-flow__node {
+  cursor: default;
+}
+
+.react-flow__edge:hover .react-flow__edge-path,
+.react-flow__edge--hovered .react-flow__edge-path {
+  stroke: var(--xy-edge-stroke-selected, var(--xy-edge-stroke-selected-default));
+}
+
+/* 关闭连线显示时，只露出选中节点前后的连线 */
+.react-flow.flow-edges-collapsed .react-flow__edge:not(:has(.flow-edge-revealed)) {
+  display: none;
+}
+
+/* 选中连线：一束光谱光从起点流向终点。选择器要压过 React Flow 的 animated path。 */
+.react-flow__edge .flow-edge-spectrum,
+.react-flow__edge .flow-edge-spectrum-glow {
+  pointer-events: none;
+  stroke-dasharray: 16 84;
+  animation: flow-edge-spectrum 3.8s linear infinite;
+}
+.react-flow__edge .flow-edge-spectrum-glow {
+  opacity: 0.45;
+  filter: blur(1.4px);
+}
+.react-flow__edge .flow-edge-spectrum {
+  filter: drop-shadow(0 0 3px rgba(196, 148, 255, 0.85));
+}
+@keyframes flow-edge-spectrum {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__edge .flow-edge-spectrum,
+  .react-flow__edge .flow-edge-spectrum-glow {
+    animation: none;
+    stroke-dasharray: none;
+    opacity: 0.9;
+  }
+}
+
+/* 线上剪刀删除按钮：居中于光标，hover 时放大 */
+.react-flow__edge-delete-scissors {
+  transform: translate(-50%, -50%);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.react-flow__edge-delete-scissors:hover {
+  transform: translate(-50%, -50%) scale(1.1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+/* ========================================
+   ReactFlow 节点选中边框样式
+   ======================================== */
+
+/* 隐藏 resize control 的边框线（使用 outline 代替） */
+.react-flow__node.selected .react-flow__resize-control.line {
+  border-width: 1px;
+  border-color: transparent;
+}
+
+/* 自定义 resize control handle 样式（topnow 风格） */
+.react-flow__node.selected .react-flow__resize-control.handle {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+/* 使用伪元素添加 SVG 图标 */
+.react-flow__node.selected .react-flow__resize-control.handle:after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg width='18' height='20' viewBox='0 0 14 15' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M13 1V2C13 8.62742 7.62742 14 1 14' stroke='%23F5F5F5' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* hover 时显示图标 */
+.react-flow__node.selected .react-flow__resize-control.handle:hover:after {
+  opacity: 1;
+}
+
+/* 不同位置的 handle 图标旋转方向 */
+.react-flow__node.selected .react-flow__resize-control.handle.top.left:after {
+  transform: rotate(180deg);
+}
+
+.react-flow__node.selected .react-flow__resize-control.handle.top.right:after {
+  transform: rotate(270deg);
+}
+
+.react-flow__node.selected
+  .react-flow__resize-control.handle.bottom.left:after {
+  transform: rotate(90deg);
+}
+
+.react-flow__node.selected
+  .react-flow__resize-control.handle.bottom.right:after {
+  transform: rotate(0);
+}
+
+/* ========================================
+   自定义 Handle 动画样式
+   ======================================== */
+
+/* 保证左右 Handle 锚点居中贴在节点边缘（防止 Tailwind 类覆盖 React Flow 默认 transform） */
+.react-flow__handle.react-flow__handle-left {
+  top: 50%;
+  left: 0;
+  transform: translate(-50%, -50%) !important;
+}
+
+.react-flow__handle.react-flow__handle-right {
+  top: 50%;
+  right: 0;
+  transform: translate(50%, -50%) !important;
+}
+
+/* Handle 图标容器 - 默认隐藏 */
+.custom-handle-icon {
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: auto; /* 允许接收鼠标事件，以便触发 hover */
+}
+
+/* 左侧 Handle - 默认从右侧隐藏（向右偏移，从右到左出现） */
+.custom-handle-icon.custom-handle-left {
+  transform: scale(0.8) translateX(50%);
+}
+
+/* 右侧 Handle - 默认从左侧隐藏（向左偏移，从左到右出现） */
+.custom-handle-icon.custom-handle-right {
+  transform: scale(0.8) translateX(-50%);
+}
+
+/* 节点 hover 或选中时显示 Handle 图标 */
+.react-flow__node:hover .custom-handle-icon,
+.react-flow__node.selected .custom-handle-icon,
+/* 鼠标移入 Handle 图标本身时也显示 */
+.custom-handle-icon:hover {
+  opacity: 1;
+  transform: scale(1) translateX(0) !important;
+}
+
+/* ========================================
+   框选框样式（替换默认蓝色虚线边框）
+   拖拽中：.react-flow__selection
+   选中后持续显示：.react-flow__nodesselection-rect
+   ======================================== */
+
+.react-flow__selection,
+.react-flow__nodesselection-rect {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+}
+
+/* 操作区 Popover 挂载在 Card 内时，Popper 外层用 absolute 而非 fixed，便于相对 Card 定位 */
+[data-popover-strategy-absolute] [data-radix-popper-content-wrapper] {
+  position: absolute !important;
+}
+
+/* 指令菜单外壳铺满操作区，内容再水平居中，避免被 Radix 的 translate 拉回左侧 */
+[data-popover-strategy-absolute] [data-radix-popper-content-wrapper]:has(.slash-menu-popover-content) {
+  top: 0 !important;
+  right: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 0 !important;
+  transform: none !important;
+}
+
+/* 节点视频播放条：悬停、选中、拖进度或调音量时淡入。
+   播放中且播放条收起时，只留底部细进度线。
+   visibility 在淡出结束后才隐藏，避免看不见的按钮留在 Tab 顺序里。 */
+.node-video-transport {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+  backdrop-filter: blur(16px) saturate(1.3);
+  transition:
+    opacity 0.25s cubic-bezier(0.22, 0.9, 0.25, 1),
+    transform 0.25s cubic-bezier(0.22, 0.9, 0.25, 1),
+    visibility 0s linear 0.25s;
+}
+
+.node-video-progress-track {
+  height: 2px;
+  transition: height 0.15s cubic-bezier(0.22, 0.9, 0.25, 1);
+}
+
+.node-video-progress:hover .node-video-progress-track,
+.node-video-progress[data-scrubbing] .node-video-progress-track {
+  height: 4px;
+}
+
+.node-video-progress-knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: transform 0.15s cubic-bezier(0.22, 0.9, 0.25, 1);
+}
+
+.node-video-progress:hover .node-video-progress-knob,
+.node-video-progress[data-scrubbing] .node-video-progress-knob {
+  transform: translateX(-50%) scale(1.25);
+}
+
+.node-video-progress-tip {
+  position: absolute;
+  bottom: 22px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(10, 10, 12, 0.8);
+  color: #fff;
+  font-family: Inter, sans-serif;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.15s;
+}
+
+.node-video-progress:hover .node-video-progress-tip,
+.node-video-progress[data-scrubbing] .node-video-progress-tip {
+  opacity: 1;
+}
+
+.node-video-progress-thin {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s cubic-bezier(0.22, 0.9, 0.25, 1);
+}
+
+.node-video-progress-thin > i {
+  display: block;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.react-flow__node:not(:hover):not(.selected)
+  .node-video-transport[data-playing]:not([data-open]):not([data-scrubbing])
+  ~ .node-video-progress-thin {
+  opacity: 1;
+}
+
+.react-flow__node:hover .node-video-transport,
+.react-flow__node.selected .node-video-transport,
+.node-video-transport[data-open],
+.node-video-transport[data-scrubbing] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+  transition:
+    opacity 0.25s cubic-bezier(0.22, 0.9, 0.25, 1),
+    transform 0.25s cubic-bezier(0.22, 0.9, 0.25, 1),
+    visibility 0s linear 0s;
+}
+
+/* 顶栏选中某个页签颜色时，对应节点边框换成该颜色 */
+.react-flow__node .node-surface {
+  transition-property: border-color, box-shadow;
+  transition-duration: 180ms;
+}
+
+.react-flow[data-active-title-tag="cyan"] .react-flow__node[data-title-tag="cyan"] .node-surface,
+.react-flow[data-active-title-tag="blue"] .react-flow__node[data-title-tag="blue"] .node-surface,
+.react-flow[data-active-title-tag="purple"] .react-flow__node[data-title-tag="purple"] .node-surface,
+.react-flow[data-active-title-tag="orange"] .react-flow__node[data-title-tag="orange"] .node-surface,
+.react-flow[data-active-title-tag="yellow"] .react-flow__node[data-title-tag="yellow"] .node-surface {
+  border-color: var(--title-tag-lit-color) !important;
+  --tw-ring-color: var(--title-tag-lit-color);
+}
+
+/* 节点标题保持屏幕尺寸：按 1/zoom 反向缩放，宽度乘回 zoom 让它仍和节点等宽（--flow-zoom 由 FlowZoomVar 写入） */
+.react-flow__node .node-title-bar {
+  right: auto;
+  width: calc(100% * var(--flow-zoom, 1));
+  margin-bottom: calc(8px / var(--flow-zoom, 1));
+  transform: scale(calc(1 / var(--flow-zoom, 1)));
+  transform-origin: left bottom;
+}
+
+/* 文本/图片/音频/视频/全景/上传节点：左上亮、右下暗的深灰渐变底，极淡细边；用户自选底色（inline）时不覆盖 */
+.react-flow__node-textNode .node-surface,
+.react-flow__node-imageNode .node-surface,
+.react-flow__node-audioNode .node-surface,
+.react-flow__node-videoNode .node-surface,
+.react-flow__node-panoramaNode .node-surface,
+.react-flow__node-uploadNode .node-surface {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.react-flow__node-textNode .node-surface:not([style*="background"]),
+.react-flow__node-imageNode .node-surface:not([style*="background"]),
+.react-flow__node-audioNode .node-surface:not([style*="background"]),
+.react-flow__node-videoNode .node-surface:not([style*="background"]),
+.react-flow__node-panoramaNode .node-surface:not([style*="background"]),
+.react-flow__node-uploadNode .node-surface:not([style*="background"]) {
+  background: linear-gradient(135deg, #222222 0%, #1b1b1b 50%, #141414 100%);
+}
+
+/* 选中节点：45° 白灰渐变描边，整体缓慢转圈 */
+@property --node-ring-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 45deg;
+}
+
+@keyframes node-ring-spin {
+  from {
+    --node-ring-angle: 45deg;
+  }
+  to {
+    --node-ring-angle: 405deg;
+  }
+}
+
+@keyframes node-ring-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* 描边画在 padding 区内侧（外层 overflow-hidden 会裁掉边框区），原边框透明后露出节点自身底色 */
+.react-flow__node.selected .node-surface {
+  position: relative;
+  border-color: transparent;
+}
+
+.react-flow__node.selected .node-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  padding: 2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--node-ring-angle),
+    rgba(255, 255, 255, 0.7),
+    rgba(255, 255, 255, 0.4) 50%,
+    rgba(255, 255, 255, 0.15)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation:
+    node-ring-in 220ms ease-out,
+    node-ring-spin 8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .react-flow__node.selected .node-surface::before {
+    animation: none;
+  }
+}
+
+/* 页签颜色点亮时以页签色为准，不叠加转圈描边 */
+.react-flow[data-active-title-tag="cyan"] .react-flow__node[data-title-tag="cyan"] .node-surface::before,
+.react-flow[data-active-title-tag="blue"] .react-flow__node[data-title-tag="blue"] .node-surface::before,
+.react-flow[data-active-title-tag="purple"] .react-flow__node[data-title-tag="purple"] .node-surface::before,
+.react-flow[data-active-title-tag="orange"] .react-flow__node[data-title-tag="orange"] .node-surface::before,
+.react-flow[data-active-title-tag="yellow"] .react-flow__node[data-title-tag="yellow"] .node-surface::before {
+  display: none;
+}
+
+.react-flow[data-active-title-tag="cyan"] { --title-tag-lit-color: #2ee0d0; }
+.react-flow[data-active-title-tag="blue"] { --title-tag-lit-color: #5b8cff; }
+.react-flow[data-active-title-tag="purple"] { --title-tag-lit-color: #b57cff; }
+.react-flow[data-active-title-tag="orange"] { --title-tag-lit-color: #ff8f3a; }
+.react-flow[data-active-title-tag="yellow"] { --title-tag-lit-color: #f5c542; }

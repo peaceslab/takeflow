@@ -1,0 +1,37 @@
+{
+  "name": "takeflow",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "description": "本地 AI 工作站。自备渠道和密钥，在浏览器里对话、生图、生视频、做节点画布。",
+  "license": "MIT",
+  "homepage": "https://www.takeflow.ai",
+  "keywords": [
+    "takeflow",
+    "ai",
+    "local",
+    "canvas",
+    "llm",
+    "image-generation",
+    "video-generation"
+  ],
+  "engines": {
+    "node": ">=22.22.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "brand": "node scripts/brand.mjs",
+    "check:release": "node scripts/brand.mjs --check && node scripts/check-release.mjs && node scripts/notices.mjs --check && node scripts/start.mjs --check",
+    "notices": "node scripts/notices.mjs",
+    "start:local": "node scripts/start.mjs",
+    "build": "pnpm --filter web build",
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm --filter web typecheck",
+    "test": "pnpm --filter web test",
+    "test:e2e": "playwright test"
+  },
+  "packageManager": "pnpm@10.33.2",
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

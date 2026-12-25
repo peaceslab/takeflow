@@ -1,0 +1,213 @@
+@import "tailwindcss";
+@import "../canvas/styles/canvas.css";
+
+:root {
+  --background: #000000;
+  --foreground: #f4f4f5;
+  --font-geist-mono: ui-monospace, Consolas, monospace;
+  --font-app:
+    "Inter",
+    "Segoe UI", "Noto Sans SC", "PingFang SC", "HarmonyOS Sans SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-app);
+  --font-mono: var(--font-geist-mono);
+}
+
+html,
+body {
+  height: 100%;
+  background: #000;
+  color: var(--foreground);
+  font-family: var(--font-app);
+}
+
+body {
+  overflow: hidden;
+}
+
+.tf-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.tf-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.tf-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tf-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.tf-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+textarea.tf-scroll {
+  scrollbar-gutter: auto;
+}
+
+.tf-scroll-hide {
+  scrollbar-width: none;
+}
+
+.tf-scroll-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* 选中标签沿用标志的浅蓝色 */
+.tf-tab-spectrum {
+  color: #101723;
+  background: linear-gradient(115deg, #f1f5ff, #b7c9e8);
+  box-shadow: 0 2px 14px #9abaff33;
+}
+
+.tf-markdown > :first-child {
+  margin-top: 0;
+}
+
+.tf-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.tf-markdown li > p {
+  margin: 0;
+}
+
+.tf-markdown input[type="checkbox"] {
+  margin-right: 0.45rem;
+  accent-color: #7dd3fc;
+}
+
+.tf-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  margin: 0 0.15rem;
+  padding: 0.05rem 0.45rem 0.05rem 0.3rem;
+  border-radius: 0.5rem;
+  vertical-align: -0.3em;
+  font-size: 13px;
+  line-height: 1.4;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tf-chip-skill {
+  border: 1px solid rgba(125, 211, 252, 0.38);
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+}
+
+.tf-chip-mention {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+}
+
+.tf-chip-icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: currentColor;
+}
+
+.tf-chip-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.tf-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-chip-x {
+  display: none;
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  place-items: center;
+  border-radius: 999px;
+  background: #52525b;
+  color: #fafafa;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tf-chip:hover {
+  padding-right: 1.25rem;
+}
+
+.tf-chip:hover .tf-chip-x {
+  display: grid;
+}
+
+.tf-chip-static .tf-chip-x,
+.tf-chip-static:hover .tf-chip-x {
+  display: none;
+}
+
+.tf-editor {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@keyframes tf-crescent-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tf-crescent-spin {
+  display: block;
+  transform-origin: center;
+  animation: tf-crescent-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-crescent-spin {
+    animation: none;
+  }
+}
+
+.tf-mark {
+  display: inline-block;
+  flex: none;
+  background: center / contain no-repeat url("/takeflow-logo.svg");
+}
+
+/* Only the workspace shell owns these styles. The editor has its own icons. */
+.tf-workspace .lucide { stroke-width: 1.7; }
+.tf-workspace .tf-glyph {
+  transition: color 150ms ease;
+}
+.tf-workspace .tf-ink {
+  fill: currentColor;
+  fill-opacity: 0.12;
+  transition: fill-opacity 150ms ease;
+}
+.tf-workspace button:is(:hover, :focus-visible, [aria-current="page"]) .tf-glyph {
+  color: #c4d6f4;
+}
+.tf-workspace button[aria-current="page"] .tf-ink { fill-opacity: 0.75; }
+@media (prefers-reduced-motion: reduce) {
+  .tf-workspace :is(.tf-glyph, .tf-ink) { transition: none; }
+}
