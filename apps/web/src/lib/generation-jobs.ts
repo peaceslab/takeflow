@@ -1,9 +1,10 @@
 import type { ImageQuality, ImageRatio, ImageResolution } from "@/lib/image-models";
 import { splitOpenAIBase } from "@/lib/custom-channels";
 import { digest, reserveJob, JOB_TTL, loadGenerationJob, persistGenerationJob } from "@/lib/generation-job-store";
-import { explainProtocolError } from "@/lib/model-error";
+import { explainProtocolError, isProtocolMismatch } from "@/lib/model-error";
 import { errorMessage } from "@/lib/upstream";
 import { mediaAudio } from "@/providers/media";
+import { protocolAttempts } from "@/providers/protocols";
 import { findImageProvider, findVideoProvider } from "@/providers/registry";
 import type { ProviderAuth, VideoRequest } from "@/providers/types";
 
@@ -11,6 +12,8 @@ export type PublicGenerationJob = {
   id: string;
   status: "processing" | "completed" | "failed";
   upstreamTaskId?: string;
+  /** 实际提交成功的协议；协议自动降级后才会带上，用于写回模型记忆。 */
+  protocol?: string;
   images?: string[];
   videos?: string[];
   audio?: string;
@@ -86,10 +89,10 @@ export type ImageJobInput = {
   references: string[];
 };
 
-/** 提交生图。同步协议直接给图，异步协议给任务号，查询留给调用方。 */
-export async function executeImageGeneration(input: ImageJobInput) {
-  const provider = findImageProvider(input.protocol);
-  if (!provider) throw new Error(`不支持的生图协议：${input.protocol}`);
+/** 用一个协议出图。同步协议直接给图，异步协议给任务号。 */
+async function generateImageOnce(protocol: string, input: ImageJobInput) {
+  const provider = findImageProvider(protocol);
+  if (!provider) throw new Error(`不支持的生图协议：${protocol}`);
   const request = {
     model: input.model,
     prompt: input.prompt,
@@ -112,6 +115,22 @@ export async function executeImageGeneration(input: ImageJobInput) {
     throw failed?.status === "rejected" && failed.reason instanceof Error ? failed.reason : new Error("生图请求失败");
   }
   return { images, taskIds };
+}
+
+/** 主协议报「协议不对」时，按同族备选依次改试；别的错误直接抛出。返回真正用上的协议。 */
+export async function executeImageGeneration(input: ImageJobInput) {
+  const attempts = protocolAttempts(input.protocol);
+  for (let index = 0; index < attempts.length; index += 1) {
+    const protocol = attempts[index];
+    try {
+      const result = await generateImageOnce(protocol, input);
+      return { ...result, protocol };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (index === attempts.length - 1 || !isProtocolMismatch(message)) throw error;
+    }
+  }
+  throw new Error("生图请求失败");
 }
 
 async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: string[]) {
@@ -152,21 +171,38 @@ async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: s
 export function acceptImageJob(id: string, input: ImageJobInput) {
   return startJob(id, input, async () => {
     const started = await executeImageGeneration(input);
+    if (started.protocol !== input.protocol) patchJob(id, { protocol: started.protocol });
     if (!started.taskIds.length) {
       patchJob(id, { status: "completed", images: started.images });
       return;
     }
     patchJob(id, { upstreamTaskId: started.taskIds.join(",") });
-    const images = await pollImageTasks(input, started.taskIds, [...started.images]);
+    const images = await pollImageTasks({ ...input, protocol: started.protocol }, started.taskIds, [
+      ...started.images,
+    ]);
     patchJob(id, { status: "completed", images });
   }, (message) => explainProtocolError(message, input.protocol, input.model));
 }
 
 export function acceptVideoJob(id: string, input: { protocol: string; auth: ProviderAuth; request: VideoRequest }) {
   return startJob(id, input, async () => {
-    const provider = findVideoProvider(input.protocol);
-    if (!provider) throw new Error(`不支持的视频协议：${input.protocol}`);
-    const created = await provider.create(input.auth, input.request);
+    const attempts = protocolAttempts(input.protocol);
+    let created: { taskId: string } | null = null;
+    let provider = findVideoProvider(input.protocol);
+    for (let index = 0; index < attempts.length; index += 1) {
+      const found = findVideoProvider(attempts[index]);
+      if (!found) throw new Error(`不支持的视频协议：${attempts[index]}`);
+      try {
+        created = await found.create(input.auth, input.request);
+        provider = found;
+        if (attempts[index] !== input.protocol) patchJob(id, { protocol: attempts[index] });
+        break;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (index === attempts.length - 1 || !isProtocolMismatch(message)) throw error;
+      }
+    }
+    if (!created || !provider) throw new Error("视频生成失败");
     patchJob(id, { upstreamTaskId: created.taskId });
     await sleep(8000);
     let error = "";

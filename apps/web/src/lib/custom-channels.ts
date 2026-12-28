@@ -62,24 +62,43 @@ function cleanName(value: unknown) {
 
 export { splitOpenAIBase } from "./upstream";
 
-export function parseOpenAIModelIds(data: unknown) {
+/** /models 返回里可用来定用途的字段，取值不确定时留空，交给名字猜测。 */
+export type FetchedChannelModel = { id: string; type?: string };
+
+function readModelType(item: unknown): string | undefined {
+  if (!item || typeof item !== "object") return undefined;
+  const record = item as Record<string, unknown>;
+  for (const key of ["type", "category", "model_type", "modelType", "modality"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim().toLowerCase();
+  }
+  return undefined;
+}
+
+export function parseOpenAIModels(data: unknown): FetchedChannelModel[] {
   const rec = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
   const list = Array.isArray(rec?.data)
-    ? rec.data
+    ? (rec.data as unknown[])
     : Array.isArray(rec?.models)
-      ? rec.models
+      ? (rec.models as unknown[])
       : Array.isArray(data)
-        ? data
+        ? (data as unknown[])
         : [];
-  const ids: string[] = [];
+  const models: FetchedChannelModel[] = [];
+  const seen = new Set<string>();
   for (const item of list) {
-    if (typeof item === "string" && item.trim()) {
-      ids.push(item.trim());
-      continue;
-    }
-    if (!item || typeof item !== "object") continue;
-    const id = (item as { id?: unknown }).id;
-    if (typeof id === "string" && id.trim()) ids.push(id.trim());
+    const id =
+      typeof item === "string"
+        ? item.trim()
+        : item && typeof item === "object"
+          ? typeof (item as { id?: unknown }).id === "string"
+            ? ((item as { id: string }).id).trim()
+            : ""
+          : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const type = readModelType(item);
+    models.push(type ? { id, type } : { id });
   }
-  return [...new Set(ids)].sort((a, b) => a.localeCompare(b));
+  return models.sort((a, b) => a.id.localeCompare(b.id));
 }

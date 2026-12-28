@@ -36,6 +36,14 @@ function friendlyMessage(message: string) {
   return message;
 }
 
+/** 上游明确表示「这个接口不服务该模型 / 路由不存在」，用来判断能否换同族协议再试。 */
+export function isProtocolMismatch(error: unknown) {
+  const blob = collectErrorText(error).join(" ").toLowerCase();
+  return /invalid api platform|not served by this plugin|unknown request url|no route|invalid url|not found|404/.test(
+    blob,
+  );
+}
+
 /** 协议猜错时，把渠道原文补成可操作的说明。额度、无渠道这类错误保持原样。 */
 export function explainProtocolError(message: string, protocol?: string, model?: string) {
   const text = message.trim();

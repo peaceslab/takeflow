@@ -39,3 +39,21 @@ type MediaProtocol = (typeof MEDIA_PROTOCOLS)[number];
 export type ImageProtocolId = Extract<MediaProtocol, { capability: "image" }>["id"];
 export type VideoProtocolId = Extract<MediaProtocol, { capability: "video" }>["id"];
 export type AudioProtocolId = Extract<MediaProtocol, { capability: "audio" }>["id"];
+
+/**
+ * 中转 / 聚合平台常把同一类能力同时挂在「OpenAI 兼容」和「媒体接口」两种路由下。
+ * 主路由报「协议不对」时，按这里的顺序再试同族路由，尽量避免用户手动改协议。
+ */
+export const PROTOCOL_FALLBACKS: Record<string, string[]> = {
+  "openai-images": ["media-image"],
+  "media-image": ["openai-images"],
+  "openai-video": ["media-video"],
+  "media-video": ["openai-video"],
+};
+
+/** 提交时的协议尝试顺序：主协议优先，再依次是它的同族备选。 */
+export function protocolAttempts(protocol: string): string[] {
+  return [protocol, ...(PROTOCOL_FALLBACKS[protocol] || [])].filter(
+    (id, index, list) => Boolean(id) && list.indexOf(id) === index,
+  );
+}

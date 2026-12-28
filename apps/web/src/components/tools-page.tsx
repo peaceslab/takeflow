@@ -38,6 +38,7 @@ const QUALITY_LABEL: Record<ImageQuality, string> = {
 };
 
 function videoModelNote(option: ModelOption) {
+  if (option.model.capability === "unknown") return "未分类 · 需在设置里确认用途";
   return option.model.note || specForVideoModel(option.model.id).note;
 }
 

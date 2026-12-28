@@ -45,7 +45,7 @@ function extractFileName(
   defaultExtension?: string
 ): string {
   try {
-    const urlObj = new URL(url);
+    const urlObj = new URL(url, "http://localhost");
     const pathname = urlObj.pathname;
     const fileName = pathname.split("/").pop() || "";
     
@@ -168,20 +168,40 @@ function clickDownload(href: string, fileName: string) {
   }, 100);
 }
 
+const mediaExtensions: Record<string, string> = {
+  "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav",
+  "audio/vnd.wave": "wav", "audio/mpeg": "mp3", "audio/mp3": "mp3",
+  "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "aac",
+  "audio/ogg": "ogg", "audio/webm": "webm", "audio/flac": "flac",
+  "audio/x-flac": "flac", "audio/opus": "opus",
+  "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
+  "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif",
+};
+
+/** 本地资源地址可能只有 ID。用实际媒体类型修正默认的 PNG 后缀。 */
+function mediaDownloadName(fileName: string, mime: string): string {
+  const ext = mediaExtensions[mime.split(";")[0].trim().toLowerCase()];
+  if (!ext || !/\.png$/i.test(fileName)) return fileName;
+  return fileName.slice(0, -3) + ext;
+}
+
 /** 能读到字节就存成本地文件；跨域读不到时退回直接打开地址。 */
-async function saveToDisk(url: string, fileName: string): Promise<void> {
+async function saveToDisk(url: string, fileName: string): Promise<string> {
   try {
     const response = await fetch(url);
     if (response.ok) {
-      const href = URL.createObjectURL(await response.blob());
-      clickDownload(href, fileName);
+      const blob = await response.blob();
+      const name = mediaDownloadName(fileName, blob.type);
+      const href = URL.createObjectURL(blob);
+      clickDownload(href, name);
       setTimeout(() => URL.revokeObjectURL(href), 10_000);
-      return;
+      return name;
     }
   } catch {
     // 跨域地址读不到字节，交给浏览器自己处理。
   }
   clickDownload(url, fileName);
+  return fileName;
 }
 
 export async function saveFilesWithProxy(
@@ -206,9 +226,8 @@ export async function downloadSingleFile(
   filename?: string,
   options?: { notify?: boolean },
 ): Promise<void> {
-  const fileName = filename || extractFileName(url);
   try {
-    await saveToDisk(url, fileName);
+    const fileName = await saveToDisk(url, resolveDownloadFileName(url, filename));
     if (options?.notify !== false) {
       toast.success(notice("downloadStarted", { name: fileName }));
     }

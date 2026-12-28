@@ -27,6 +27,7 @@ const CAPABILITY_TONE: Record<ModelCapability, string> = {
   image: "bg-emerald-500/12 text-emerald-300",
   video: "bg-amber-500/12 text-amber-300",
   audio: "bg-violet-500/12 text-violet-300",
+  unknown: "bg-zinc-500/15 text-zinc-400",
 };
 
 const SELECT_CLASS =
@@ -57,7 +58,14 @@ export function ModelCatalogEditor({
   const [manualName, setManualName] = useState("");
 
   const counts = useMemo(() => {
-    const result: Record<"all" | ModelCapability, number> = { all: models.length, chat: 0, image: 0, video: 0, audio: 0 };
+    const result: Record<"all" | ModelCapability, number> = {
+      all: models.length,
+      chat: 0,
+      image: 0,
+      video: 0,
+      audio: 0,
+      unknown: 0,
+    };
     for (const model of models) result[model.capability] += 1;
     return result;
   }, [models]);
@@ -79,20 +87,24 @@ export function ModelCatalogEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(credentials),
       });
-      const result = (await response.json()) as { ok: boolean; error?: string; models?: string[] };
+      const result = (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        models?: Array<{ id: string; type?: string }>;
+      };
       if (!result.ok) {
         setFeedback({ ok: false, text: result.error || "拉取失败" });
         return;
       }
-      const ids = result.models || [];
-      const merged = mergeFetchedModels(models, ids, channelId);
+      const fetched = result.models || [];
+      const merged = mergeFetchedModels(models, fetched, channelId);
       onChange(merged.models);
       setFeedback({
         ok: true,
         text:
-          ids.length === 0
+          fetched.length === 0
             ? "连接成功，但渠道没有返回模型列表，请手动添加模型 ID。"
-            : `拉到 ${ids.length} 个模型${merged.added ? `，新加入 ${merged.added} 个。图片、视频和音频已打开，对话模型默认关闭` : ""}。`,
+            : `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个。图片、视频和音频已打开，对话模型默认关闭` : ""}。`,
       });
     } catch {
       setFeedback({ ok: false, text: "无法请求本地代理" });

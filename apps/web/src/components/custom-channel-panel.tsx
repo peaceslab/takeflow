@@ -39,7 +39,7 @@ export function CustomChannelPanel({
         body: JSON.stringify({ baseUrl: draft.baseUrl, apiKey: draft.apiKey }),
       });
       const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; models?: string[]; error?: string }
+        | { ok?: boolean; models?: Array<{ id: string }>; error?: string }
         | null;
       if (!response.ok || !data?.ok) {
         setFeedback({ ok: false, text: data?.error || "无法连接这个渠道" });

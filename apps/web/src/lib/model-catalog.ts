@@ -1,6 +1,6 @@
 import { MEDIA_PROTOCOLS, type AudioProtocolId, type ImageProtocolId, type VideoProtocolId } from "@/providers/protocols";
-import { CHANNELS, CLOUD_CHANNEL_IDS, channelPresets } from "./channels";
-import { guessCapability, type ModelCapability } from "./model-capability";
+import { CHANNELS, CLOUD_CHANNEL_IDS, channelPresets, isCloudChannel } from "./channels";
+import { capabilityFromModelMeta, guessCapability, type ModelCapability } from "./model-capability";
 import type { ChannelSettingsState } from "./settings-store";
 
 export type { ModelCapability };
@@ -27,6 +27,7 @@ export const MODEL_CAPABILITIES: Array<{ id: ModelCapability; label: string }> =
   { id: "image", label: "图片" },
   { id: "video", label: "视频" },
   { id: "audio", label: "音频" },
+  { id: "unknown", label: "未分类" },
 ];
 
 export const MODEL_PROTOCOLS: Array<{
@@ -83,7 +84,8 @@ function guessedProtocol(channelId: string, capability: ModelCapability, id: str
 }
 
 export function defaultProtocol(channelId: string, capability: ModelCapability, id: string): ModelProtocol {
-  if (capability === "chat") return "openai-chat";
+  // 未分类模型不预设协议，真正提交时按节点用途在 resolveModelTarget 里现算。
+  if (capability === "unknown" || capability === "chat") return "openai-chat";
   if (capability === "audio") return channelId === "manju" ? "media-audio" : "openai-speech";
   const official = CHANNEL_PROTOCOLS[channelId];
   if (official) return official[capability];
@@ -107,7 +109,9 @@ function presetModels(channelId: string): CatalogModel[] {
 }
 
 function isCapability(value: unknown): value is ModelCapability {
-  return value === "chat" || value === "image" || value === "video" || value === "audio";
+  return (
+    value === "chat" || value === "image" || value === "video" || value === "audio" || value === "unknown"
+  );
 }
 
 function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapability): CatalogModel | null {
@@ -171,10 +175,14 @@ export function normalizeCatalog(
   return merged;
 }
 
-export function mergeFetchedModels(existing: CatalogModel[], ids: string[], channelId: string) {
-  const fetched = new Set(ids);
+export function mergeFetchedModels(
+  existing: CatalogModel[],
+  fetched: Array<{ id: string; type?: string }>,
+  channelId: string,
+) {
+  const fetchedIds = new Set(fetched.map((item) => item.id));
   const kept = existing
-    .filter((model) => model.source !== "fetched" || model.enabled || fetched.has(model.id))
+    .filter((model) => model.source !== "fetched" || model.enabled || fetchedIds.has(model.id))
     .map((model) => {
       if (model.source === "fetched" && !model.capabilityPinned) {
         const capability = guessCapability(model.id);
@@ -192,14 +200,14 @@ export function mergeFetchedModels(existing: CatalogModel[], ids: string[], chan
     });
   const seen = new Set(kept.map((model) => model.id));
   let added = 0;
-  for (const id of ids) {
-    if (seen.has(id)) continue;
-    const capability = guessCapability(id);
+  for (const item of fetched) {
+    if (seen.has(item.id)) continue;
+    const capability = capabilityFromModelMeta(item.type) ?? guessCapability(item.id);
     kept.push({
-      id,
-      name: id,
+      id: item.id,
+      name: item.id,
       capability,
-      protocol: defaultProtocol(channelId, capability, id),
+      protocol: defaultProtocol(channelId, capability, item.id),
       // 图片、视频、音频拉下来就能在对应节点里选；对话模型仍默认关闭，避免列表一下子铺满。
       enabled: capability !== "chat",
       source: "fetched",
@@ -295,12 +303,16 @@ export function parseSelection(value: string) {
   return { channelId: value.slice(0, index), modelId: value.slice(index + 2) };
 }
 
-/** 节点只按用途筛选：已配置渠道里启用的、用途相符的模型。 */
+/**
+ * 节点只按用途筛选：已配置渠道里启用的、用途相符的模型。
+ * 未分类（unknown）的模型也带出来排在后面，避免名字猜不中时被彻底藏起来，让用户能手动确认用途。
+ */
 export function modelOptions(settings: ChannelSettingsState, capability: ModelCapability): ModelOption[] {
   return catalogChannels(settings).flatMap((channel) =>
     channel.ready
       ? channel.models
-          .filter((model) => model.enabled && model.capability === capability)
+          .filter((model) => model.enabled && (model.capability === capability || model.capability === "unknown"))
+          .sort((a, b) => Number(a.capability === "unknown") - Number(b.capability === "unknown"))
           .map((model) => ({
             value: selectionValue(channel.id, model.id),
             channelId: channel.id,
@@ -340,7 +352,7 @@ export function resolveModelTarget(
   }
   if (!model) return { ok: false, error: "这个模型已不在渠道目录里，请重新选择模型。" };
   if (!model.enabled) return { ok: false, error: `模型 ${model.name} 已关闭，请先到设置里启用，或重新选择模型。` };
-  if (model.capability !== capability) {
+  if (model.capability !== capability && model.capability !== "unknown") {
     return { ok: false, error: `模型 ${model.name} 的用途不是当前生成类型，请重新选择模型。` };
   }
   return {
@@ -348,10 +360,30 @@ export function resolveModelTarget(
     target: {
       channelId: channel.id,
       channelName: channel.name,
-      protocol: model.protocol,
+      // 未分类模型还没有确定协议，按当前节点用途现算一个默认协议。
+      protocol: model.capability === "unknown" ? defaultProtocol(channel.id, capability, model.id) : model.protocol,
       baseUrl: channel.baseUrl,
       apiKey: channel.apiKey,
     },
+  };
+}
+
+/** 写回某个渠道里某个模型的设置（云端内置渠道或自定义渠道都支持）。 */
+export function updateCatalogModel(
+  settings: ChannelSettingsState,
+  channelId: string,
+  modelId: string,
+  patch: (model: CatalogModel) => CatalogModel,
+): ChannelSettingsState {
+  const mapModels = (models: CatalogModel[]) => models.map((model) => (model.id === modelId ? patch(model) : model));
+  if (isCloudChannel(channelId)) {
+    return { ...settings, [channelId]: { ...settings[channelId], models: mapModels(settings[channelId].models) } };
+  }
+  return {
+    ...settings,
+    custom: settings.custom.map((channel) =>
+      channel.id === channelId ? { ...channel, models: mapModels(channel.models) } : channel,
+    ),
   };
 }
 

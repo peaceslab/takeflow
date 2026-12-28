@@ -7,14 +7,19 @@ import { waitAudio, waitImage, waitVideo } from "@/lib/media-dispatch";
 import {
   catalogChannels,
   catalogModelName,
+  findCatalogModel,
+  MODEL_PROTOCOLS,
   modelOptions,
   parseSelection,
   resolveModelTarget,
   selectionValue,
+  setModelProtocol,
+  updateCatalogModel,
   type ModelCapability,
+  type ModelProtocol,
   type ModelTarget,
 } from "@/lib/model-catalog";
-import { hydrateChannelSettings, loadChannelSettings } from "@/lib/settings-store";
+import { hydrateChannelSettings, loadChannelSettings, saveChannelSettings } from "@/lib/settings-store";
 import {
   clampVideoParams,
   inferVideoGenerateMode,
@@ -331,6 +336,20 @@ async function finish(taskId: string, kind: GenerationRecord["kind"], urls: stri
   await remember(taskId);
 }
 
+/** 协议自动降级成功后，把真的能用的协议写回这个模型，下次提交直接用它。 */
+async function rememberProtocol(taskId: string, protocol?: string) {
+  if (!protocol || !MODEL_PROTOCOLS.some((item) => item.id === protocol)) return;
+  const selection = parseSelection(resumeMeta.get(taskId)?.provider || "");
+  if (!selection) return;
+  const settings = loadChannelSettings();
+  const { model } = findCatalogModel(settings, selection.channelId, selection.modelId);
+  if (!model || model.protocol === protocol) return;
+  const next = updateCatalogModel(settings, selection.channelId, selection.modelId, (item) =>
+    setModelProtocol(item, protocol as ModelProtocol),
+  );
+  await saveChannelSettings(next);
+}
+
 function optionalString(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
@@ -372,6 +391,7 @@ type JobView = {
   ok?: boolean;
   status?: "processing" | "completed" | "failed";
   upstreamTaskId?: string;
+  protocol?: string;
   images?: string[];
   videos?: string[];
   audio?: string;
@@ -489,6 +509,7 @@ async function pollJob(taskId: string) {
       const urls = job.images?.length ? job.images : job.videos?.length ? job.videos : job.audio ? [job.audio] : [];
       if (!urls.length) return fail(taskId, "渠道没有返回结果");
       await finish(taskId, task.type, urls);
+      await rememberProtocol(taskId, job.protocol);
       return;
     }
     if (job?.status === "failed") return fail(taskId, job.error || "生成失败");

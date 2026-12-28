@@ -18,6 +18,7 @@ const QUALITY_LABEL: Record<ImageQuality, string> = {
 };
 
 export function imageModelNote(option: ModelOption, spec: ImageModelSpec = specForModel(option.model.id)) {
+  if (option.model.capability === "unknown") return "未分类 · 需在设置里确认用途";
   if (option.model.note) return option.model.note;
   return `${spec.resolutions.join(" / ")}${spec.qualities.length ? ` · ${spec.qualities.map((item) => QUALITY_LABEL[item]).join(" / ")}` : ""}`;
 }

@@ -157,7 +157,12 @@ export function SettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channelId: selectedId, baseUrl, apiKey }),
       });
-      const result = (await response.json()) as { ok: boolean; error?: string; message?: string; models?: string[] };
+      const result = (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        message?: string;
+        models?: Array<{ id: string }>;
+      };
       if (!result.ok) {
         setFeedback({ ok: false, text: result.error || "连接失败" });
         return;
@@ -582,6 +587,7 @@ const CAPABILITY_TONE: Record<ModelCapability, string> = {
   image: "bg-emerald-500/12 text-emerald-300",
   video: "bg-amber-500/12 text-amber-300",
   audio: "bg-violet-500/12 text-violet-300",
+  unknown: "bg-zinc-500/15 text-zinc-400",
 };
 
 function enabledCapabilities(models: CatalogModel[]): ModelCapability[] {
