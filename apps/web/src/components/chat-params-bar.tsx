@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandLogo } from "./brand-logo";
+import { AssistantIcon } from "./workspace-icons";
 import { IconCheck, IconChevron } from "./icons";
 import {
   chatMenuItems,
@@ -16,10 +17,13 @@ import { useWorkspace } from "@/lib/workspace-context";
 
 export function ChatParamsBar({
   upward = true,
+  showEmptyHint = true,
   chatParams: controlledParams,
   setChatParams: controlledSet,
 }: {
   upward?: boolean;
+  /** 没有可用模型时是否在工具栏内提示；首页改为在输入框下方展示引导卡片。 */
+  showEmptyHint?: boolean;
   chatParams?: ChatParams;
   setChatParams?: (patch: Partial<ChatParams>) => void;
 }) {
@@ -27,37 +31,35 @@ export function ChatParamsBar({
     return (
       <ChatParamsBarView
         upward={upward}
+        showEmptyHint={showEmptyHint}
         chatParams={controlledParams}
         setChatParams={controlledSet}
       />
     );
   }
-  return <WorkspaceChatParamsBar upward={upward} />;
+  return <WorkspaceChatParamsBar upward={upward} showEmptyHint={showEmptyHint} />;
 }
 
-function WorkspaceChatParamsBar({ upward }: { upward: boolean }) {
+function WorkspaceChatParamsBar({ upward, showEmptyHint }: { upward: boolean; showEmptyHint: boolean }) {
   const { chatParams, setChatParams } = useWorkspace();
-  return <ChatParamsBarView upward={upward} chatParams={chatParams} setChatParams={setChatParams} />;
+  return (
+    <ChatParamsBarView
+      upward={upward}
+      showEmptyHint={showEmptyHint}
+      chatParams={chatParams}
+      setChatParams={setChatParams}
+    />
+  );
 }
 
-function ChatParamsBarView({
-  upward,
-  chatParams,
-  setChatParams,
-}: {
-  upward: boolean;
-  chatParams: ChatParams;
-  setChatParams: (patch: Partial<ChatParams>) => void;
-}) {
-  const [items, setItems] = useState<ChatMenuItem[]>([]);
-  const [settingsReady, setSettingsReady] = useState(false);
-  const [open, setOpen] = useState(false);
+/** 读取当前可用的对话模型，设置变化或跨标签页改动时自动刷新。 */
+function useChatMenuItems() {
+  const [items, setItems] = useState<ChatMenuItem[] | null>(null);
 
   useEffect(() => {
     function refresh() {
       const settings = loadChannelSettings();
       setItems(chatMenuItems(settings, settings.ollama.models));
-      setSettingsReady(true);
     }
     refresh();
     window.addEventListener(CHANNELS_CHANGED_EVENT, refresh);
@@ -68,24 +70,65 @@ function ChatParamsBarView({
     };
   }, []);
 
+  return items;
+}
+
+/** 首页在还没有可用对话模型时的醒目引导，宽度跟随输入框。 */
+export function ChatModelGuide() {
+  const items = useChatMenuItems();
+  const { setView } = useWorkspace();
+  if (!items || items.length > 0) return null;
+  return (
+    <div className="tf-guide-pulse mt-3 flex items-center gap-3.5 rounded-2xl border border-[#c4d6f4]/25 bg-[#c4d6f4]/[0.07] px-5 py-4">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#c4d6f4]/15 text-[#c4d6f4]">
+        <AssistantIcon className="size-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-zinc-100">还没有可用的对话模型</p>
+        <p className="mt-1 text-[13px] leading-6 text-zinc-400">
+          连接一个云端渠道，或启动本地 Ollama，就能开始对话、写脚本和分镜。
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => setView("settings")}
+        className="shrink-0 rounded-full bg-[#c4d6f4] px-3.5 py-1.5 text-[13px] font-medium text-[#101723] transition-colors hover:bg-[#d7e3fa]"
+      >
+        去设置
+      </button>
+    </div>
+  );
+}
+
+function ChatParamsBarView({
+  upward,
+  showEmptyHint,
+  chatParams,
+  setChatParams,
+}: {
+  upward: boolean;
+  showEmptyHint: boolean;
+  chatParams: ChatParams;
+  setChatParams: (patch: Partial<ChatParams>) => void;
+}) {
+  const items = useChatMenuItems();
+  const [open, setOpen] = useState(false);
+
   const selected = chatSelectionId(chatParams);
 
   useEffect(() => {
-    if (!settingsReady || items.length === 0) return;
+    if (!items || items.length === 0) return;
     if (items.some((item) => item.id === selected)) return;
     setChatParams({ channel: items[0].channel, model: items[0].model });
-  }, [settingsReady, items, selected, setChatParams]);
+  }, [items, selected, setChatParams]);
 
-  if (!settingsReady) {
+  if (!items) {
     return <span className="inline-block h-8" aria-hidden />;
   }
 
   if (items.length === 0) {
-    return (
-      <span className="px-2 text-[13px] text-amber-300">
-        请连接对话模型或 Ollama
-      </span>
-    );
+    if (!showEmptyHint) return null;
+    return <span className="px-2 text-[13px] text-amber-300">请连接对话模型或 Ollama</span>;
   }
 
   const current = items.find((item) => item.id === selected);

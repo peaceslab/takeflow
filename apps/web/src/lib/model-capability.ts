@@ -54,22 +54,29 @@ export function guessCapability(id: string): ModelCapability {
   return "unknown";
 }
 
-/** 少数渠道的 /models 会带明确的能力字段；只有精确命中白名单才采用，避免误判。 */
+/** 少数渠道的 /models 会带明确的能力字段；只有精确命中白名单才采用，避免误判。fal 的 metadata.category 也在其中。 */
 const META_CAPABILITY: Record<string, ModelCapability> = {
   image: "image",
   images: "image",
   "image-generation": "image",
   t2i: "image",
   i2i: "image",
+  "text-to-image": "image",
+  "image-to-image": "image",
   video: "video",
   videos: "video",
   "video-generation": "video",
   t2v: "video",
   i2v: "video",
+  "text-to-video": "video",
+  "image-to-video": "video",
+  "video-to-video": "video",
   audio: "audio",
   speech: "audio",
   tts: "audio",
   music: "audio",
+  "text-to-audio": "audio",
+  "text-to-speech": "audio",
   chat: "chat",
   text: "chat",
   llm: "chat",

@@ -52,6 +52,14 @@ export type VideoProvider<Id extends string = string> = {
   query(auth: ProviderAuth, taskId: string): Promise<VideoTaskResult>;
 };
 
+/** 语音：提交拿任务 ID，再轮询结果（媒体接口、fal、Replicate 都是这个形态）。 */
+export type AudioProvider<Id extends string = string> = {
+  id: Id;
+  capability: "audio";
+  create(auth: ProviderAuth, request: { model: string; prompt: string; voice?: string }): Promise<{ taskId: string }>;
+  query(auth: ProviderAuth, taskId: string): Promise<{ status: TaskStatus; audio?: string; error?: string }>;
+};
+
 /** 上游错误。message 直接展示给用户，status 作为接口响应码。 */
 export class ProviderError extends Error {
   constructor(

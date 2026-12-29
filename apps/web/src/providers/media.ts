@@ -1,5 +1,5 @@
 import { extractManjuTaskId, manjuError, manjuHeaders, manjuPayload, splitManjuBase } from "@/lib/manju";
-import { ProviderError, type ImageProvider, type ProviderAuth, type TaskStatus, type VideoProvider } from "./types";
+import { ProviderError, type AudioProvider, type ImageProvider, type ProviderAuth, type TaskStatus, type VideoProvider } from "./types";
 
 const DONE = ["success", "succeeded", "completed", "complete", "done"];
 const FAILED = ["failed", "failure", "error", "cancelled", "canceled"];
@@ -136,15 +136,10 @@ export const mediaImage: ImageProvider<"media-image"> = {
   },
 };
 
-export type AudioProvider = {
-  id: "media-audio";
-  capability: "audio";
-  create(auth: ProviderAuth, request: { model: string; prompt: string; voice?: string }): Promise<{ taskId: string }>;
-  query(auth: ProviderAuth, taskId: string): Promise<{ status: TaskStatus; audio?: string; error?: string }>;
-};
+export type { AudioProvider };
 
 /** 漫剧猫等媒体接口的文字转语音：提交任务后轮询，结果在 result_url。 */
-export const mediaAudio: AudioProvider = {
+export const mediaAudio: AudioProvider<"media-audio"> = {
   id: "media-audio",
   capability: "audio",
 

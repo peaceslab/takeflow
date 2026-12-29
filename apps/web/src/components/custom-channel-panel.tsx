@@ -58,7 +58,7 @@ export function CustomChannelPanel({
     <div className="space-y-5">
       <PanelHeader
         title={title}
-        summary="OpenAI 兼容接口。填地址和密钥后拉取模型，打开要用的，并确认每个模型的用途。"
+        summary="OpenAI 兼容接口，填地址和密钥后拉取模型。"
         status={{ ready, label: ready ? "已配置" : "未配置" }}
         actions={
           <Button
@@ -73,7 +73,7 @@ export function CustomChannelPanel({
         }
       />
 
-      <Section title="连接" description="修改后点保存生效，再测试连接。">
+      <Section title="连接" description="修改后点保存生效。">
         <div className="space-y-4 px-5 py-4">
           <Field label="名称">
             <TextInput value={draft.name} onChange={(name) => commit({ ...draft, name }, false)} placeholder="例如 OpenAI 官方" />

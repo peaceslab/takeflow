@@ -188,6 +188,79 @@ textarea.tf-scroll {
   }
 }
 
+@keyframes tf-guide-pulse {
+  0%,
+  100% {
+    border-color: rgb(196 214 244 / 0.25);
+    box-shadow: 0 0 0 0 rgb(196 214 244 / 0);
+  }
+  50% {
+    border-color: rgb(196 214 244 / 0.6);
+    box-shadow: 0 0 22px 2px rgb(196 214 244 / 0.18);
+  }
+}
+
+.tf-guide-pulse {
+  animation: tf-guide-pulse 3.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-guide-pulse {
+    animation: none;
+  }
+}
+
+.tf-channel-tile {
+  transition:
+    color 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 220ms ease,
+    transform 180ms ease;
+}
+
+.tf-channel-tile:hover {
+  transform: translateY(-1px);
+}
+
+.tf-channel-tile[aria-current="page"] {
+  color: #e6eeff;
+  border-color: rgb(196 214 244 / 0.42);
+  background: linear-gradient(150deg, rgb(196 214 244 / 0.24), rgb(196 214 244 / 0.07));
+  box-shadow:
+    0 0 0 1px rgb(196 214 244 / 0.28),
+    0 8px 24px -8px rgb(196 214 244 / 0.55);
+  transform: translateY(-1px);
+}
+
+.tf-channel-tile[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 18px 1px rgb(196 214 244 / 0.3);
+  opacity: 0;
+  pointer-events: none;
+  animation: tf-channel-breathe 3.6s ease-in-out infinite;
+}
+
+@keyframes tf-channel-breathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-channel-tile[aria-current="page"]::after {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
 .tf-mark {
   display: inline-block;
   flex: none;

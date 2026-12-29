@@ -29,7 +29,7 @@ import { AgentInquiryLog, AgentInquiryPicker } from "./agent-inquiry";
 import { AgentEditor, type AgentEditorHandle, type CaretTrigger } from "./agent-editor";
 import { AttachmentStrip, MessageAttachments } from "./attachment-strip";
 import { ComposerTokenText } from "./composer-token-text";
-import { ChatParamsBar } from "./chat-params-bar";
+import { ChatModelGuide, ChatParamsBar } from "./chat-params-bar";
 import { CrescentSpinner } from "./crescent-spinner";
 import { GeneratedImage } from "./generated-image";
 import { ImageDetail } from "./image-detail";
@@ -527,7 +527,7 @@ export function Composer() {
           {studio === "voice" ? (
             <span className="px-1 text-[12px] text-amber-300">音频克隆还没接入，暂时不能生成</span>
           ) : null}
-          {studio === "agent" ? <ChatParamsBar upward={!isHome} /> : null}
+          {studio === "agent" ? <ChatParamsBar upward={!isHome} showEmptyHint={!isHome} /> : null}
           {studio === "image" ? <ImageParamsBar upward={!isHome} /> : null}
           {studio === "video" ? (
             <VideoParamsBar upward={!isHome} imageCount={videoImageCount} />
@@ -732,7 +732,14 @@ export function Composer() {
               画布
             </button>
           </div>
-          {canvasTab ? <HomeCanvasView /> : <div className="mt-7 w-full">{bar}</div>}
+          {canvasTab ? (
+            <HomeCanvasView />
+          ) : (
+            <div className="mt-7 w-full">
+              {bar}
+              {studio === "agent" ? <ChatModelGuide /> : null}
+            </div>
+          )}
           <QuickStart />
         </div>
       </div>

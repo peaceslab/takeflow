@@ -55,11 +55,11 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
     name: "Seedance 2.5",
     resolutions: ["480p", "720p", "1080p"],
     ratios: SEEDANCE_RATIOS,
-    durations: seconds(4, 15),
+    durations: seconds(4, 30),
     defaultResolution: "720p",
     defaultRatio: "16:9",
     defaultDuration: 5,
-    note: "官方全规格。文生、参考图，480p / 720p / 1080p，4–15 秒。",
+    note: "官方全规格。文生、参考图，480p / 720p / 1080p，4–30 秒。",
   },
 ];
 
@@ -93,7 +93,7 @@ const PORTRAIT_LANDSCAPE: VideoRatio[] = ["16:9", "9:16"];
 /** 按模型名匹配官方参数范围，先匹配的优先。 */
 const VIDEO_RULES: Array<[RegExp, SpecRule]> = [
   [
-    /seedance-1/i,
+    /seedance[-_]?1/i,
     {
       ratios: SEEDANCE_RATIOS,
       durations: seconds(2, 12),
@@ -101,12 +101,12 @@ const VIDEO_RULES: Array<[RegExp, SpecRule]> = [
     },
   ],
   [
-    /(?:^|[-_./])sd[-_.]?2[-.]5.*(flash|fast|mini)/i,
-    { resolutions: FAST_480_720, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5 轻量版：480p / 720p，4–30 秒。" },
+    /(?:^|[-_./])sd[-_.]?2[-.](?:5|6).*(flash|fast|mini)/i,
+    { resolutions: FAST_480_720, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5 / 2.6 轻量版：480p / 720p，4–30 秒。" },
   ],
   [
-    /(?:^|[-_./])sd[-_.]?2[-.]5/i,
-    { resolutions: SEEDANCE_FULL, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5：480p–4K，4–30 秒，最多 30 张参考图。" },
+    /(?:^|[-_./])sd[-_.]?2[-.](?:5|6)/i,
+    { resolutions: SEEDANCE_FULL, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5 / 2.6：480p–4K，4–30 秒，最多 30 张参考图。" },
   ],
   [
     /(?:^|[-_./])sd[-_.]?2.*(flash|fast|mini)/i,
@@ -121,28 +121,28 @@ const VIDEO_RULES: Array<[RegExp, SpecRule]> = [
     {
       resolutions: ["720p", "1080p"],
       ratios: WAN_RATIOS,
-      durations: seconds(2, 15),
-      note: "万相系：720P / 1080P，2–15 秒。文生只用文字，图生需要参考图。",
+      durations: seconds(2, 45),
+      note: "万相系：720P / 1080P，2–45 秒。文生只用文字，图生需要参考图。",
     },
   ],
   [
-    /seedance-2[-.]5.*(flash|fast|mini)/i,
-    { resolutions: FAST_480_720, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5 轻量版：480p / 720p，4–30 秒。" },
+    /seedance[-_.]?2[-.](?:5|6).*(flash|fast|mini)/i,
+    { resolutions: FAST_480_720, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5 / 2.6 轻量版：480p / 720p，4–30 秒。" },
   ],
   [
-    /seedance-2[-.]5/i,
-    { resolutions: SEEDANCE_FULL, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5：480p–4K，4–30 秒，最多 30 张参考图。" },
+    /seedance[-_.]?2[-.](?:5|6)/i,
+    { resolutions: SEEDANCE_FULL, ratios: SEEDANCE_RATIOS, durations: seconds(4, 30), note: "Seedance 2.5 / 2.6：480p–4K，4–30 秒，最多 30 张参考图。" },
   ],
   [
-    /seedance-2.*(flash|fast|mini)/i,
+    /seedance[-_.]?2.*(flash|fast|mini)/i,
     { resolutions: FAST_480_720, ratios: SEEDANCE_RATIOS, note: "Seedance 2.0 轻量版：480p / 720p，4–15 秒。" },
   ],
   [
-    /seedance-2/i,
+    /seedance[-_.]?2/i,
     { resolutions: SEEDANCE_FULL, ratios: SEEDANCE_RATIOS, note: "Seedance 2.0：480p–4K，4–15 秒，最多 9 张参考图。" },
   ],
   [
-    /minimax-h3/i,
+    /minimax[-_]?h3/i,
     {
       resolutions: ["768P", "1080P", "2K", "4K"],
       textResolutions: ["768P", "1080P"],
@@ -227,7 +227,7 @@ function genericVideoSpec(id: string): VideoModelSpec {
 /** 参考图上限按模型名区分。可灵和 Sora 不能按 9 张通用壳提交。 */
 export function videoMaxReferenceImages(id?: string) {
   const value = id?.trim().toLowerCase() || "";
-  if (/seedance-2[-.]5|sd[-_.]?2[-.]5/.test(value)) return 30;
+  if (/seedance[-_.]?2[-.](?:5|6)|sd[-_.]?2[-.](?:5|6)/.test(value)) return 30;
   if (/sora/.test(value)) return 1;
   if (/kling/.test(value)) return 2;
   return 9;

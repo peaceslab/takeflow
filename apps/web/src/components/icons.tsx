@@ -44,6 +44,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Star,
   Trash2,
   Upload,
   User,
@@ -102,6 +103,7 @@ export const IconPlusSmall = IconPlus;
 export const IconSkill = icon(WandSparkles);
 export const IconFile = icon(FileText);
 export const IconSearch = icon(Search);
+export const IconStar = icon(Star);
 export const IconExternal = icon(ExternalLink);
 export const IconEye = icon(Eye);
 export const IconEyeOff = icon(EyeOff);

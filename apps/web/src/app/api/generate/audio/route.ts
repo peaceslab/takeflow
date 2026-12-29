@@ -17,7 +17,12 @@ type Body = {
 
 export const maxDuration = 300;
 
-const AUDIO_PROTOCOLS = new Set(["openai-speech", "media-audio"]);
+const AUDIO_PROTOCOLS = new Set([
+  "openai-speech",
+  "media-audio",
+  "fal-audio",
+  "replicate-audio",
+]);
 
 /** 按模型协议做文字转语音。OpenAI 兼容接口直接返回音频，媒体接口提交后再轮询。 */
 export async function POST(request: Request) {

@@ -58,6 +58,15 @@ const CHANNEL_PROTOCOLS: Partial<Record<string, { image: ImageProtocolId; video:
   dashscope: { image: "dashscope-image", video: "dashscope-video" },
   kling: { image: "kling-image", video: "kling-video" },
   gemini: { image: "gemini-image", video: "gemini-video" },
+  fal: { image: "fal-image", video: "fal-video" },
+  replicate: { image: "replicate-image", video: "replicate-video" },
+};
+
+/** 语音渠道各有自己的接口，没有登记时按 OpenAI 兼容语音处理。 */
+const AUDIO_PROTOCOLS: Partial<Record<string, ModelProtocol>> = {
+  manju: "media-audio",
+  fal: "fal-audio",
+  replicate: "replicate-audio",
 };
 
 /** 名称里带这些标记时，先按厂商官方接口猜；猜错了由用户在设置里改。 */
@@ -86,7 +95,7 @@ function guessedProtocol(channelId: string, capability: ModelCapability, id: str
 export function defaultProtocol(channelId: string, capability: ModelCapability, id: string): ModelProtocol {
   // 未分类模型不预设协议，真正提交时按节点用途在 resolveModelTarget 里现算。
   if (capability === "unknown" || capability === "chat") return "openai-chat";
-  if (capability === "audio") return channelId === "manju" ? "media-audio" : "openai-speech";
+  if (capability === "audio") return AUDIO_PROTOCOLS[channelId] || "openai-speech";
   const official = CHANNEL_PROTOCOLS[channelId];
   if (official) return official[capability];
   const passthrough = officialPassthroughProtocol(channelId, capability, id);

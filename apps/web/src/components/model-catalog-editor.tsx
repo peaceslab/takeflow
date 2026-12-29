@@ -41,12 +41,15 @@ export function ModelCatalogEditor({
   channelId,
   models,
   credentials,
+  fetchPath = "/api/openai/models",
   onChange,
 }: {
   channelId: string;
   models: CatalogModel[];
-  /** 渠道没有 OpenAI 兼容的 /models 时传 null，只能手动添加。 */
+  /** 渠道不能拉取模型列表时传 null，只能手动添加。 */
   credentials: { baseUrl: string; apiKey: string } | null;
+  /** 拉取模型走的本地代理路由。fal / Replicate 用各自的专用路由。 */
+  fetchPath?: string;
   onChange: (models: CatalogModel[]) => void;
 }) {
   const [fetching, setFetching] = useState(false);
@@ -69,10 +72,8 @@ export function ModelCatalogEditor({
     for (const model of models) result[model.capability] += 1;
     return result;
   }, [models]);
-  const visible = useMemo(() => visibleModels(models, capability, query), [models, capability, query]);
-  const enabledCount = models.filter((model) => model.enabled).length;
+  const groups = useMemo(() => groupModels(models, capability, query), [models, capability, query]);
   const canFetch = Boolean(credentials?.baseUrl.trim() && credentials.apiKey.trim());
-  const truncated = models.length > visible.length && !query.trim() && capability === "all";
 
   function updateModel(id: string, patch: (model: CatalogModel) => CatalogModel) {
     onChange(models.map((model) => (model.id === id ? patch(model) : model)));
@@ -82,7 +83,7 @@ export function ModelCatalogEditor({
     setFetching(true);
     setFeedback(null);
     try {
-      const response = await fetch("/api/openai/models", {
+      const response = await fetch(fetchPath, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(credentials),
@@ -129,7 +130,7 @@ export function ModelCatalogEditor({
   return (
     <Section
       title="模型"
-      description={`已启用 ${enabledCount} / 共 ${models.length} 个 · 首页和工具只显示已启用的模型。每个模型单独选协议；名称只用来预填，不对就改。`}
+      description="首页和工具只显示已启用的模型。"
       actions={
         <>
           <Button onClick={() => setAdding((current) => !current)}>
@@ -198,27 +199,56 @@ export function ModelCatalogEditor({
                 : "还没有模型。这个渠道不能拉取列表，请手动添加模型 ID。"
             }
           />
-        ) : visible.length === 0 ? (
+        ) : groups.enabled.length === 0 && groups.disabled.length === 0 ? (
           <EmptyHint text="没有匹配的模型。" />
         ) : (
           <div>
-            {visible.map((model) => (
-              <ModelRow
-                key={model.id}
-                model={model}
-                onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
-                onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
-                onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
-                onRemove={() => onChange(models.filter((item) => item.id !== model.id))}
-              />
-            ))}
+            {groups.enabled.length > 0 ? (
+              <>
+                <GroupLabel label={`已启用 ${groups.enabled.length}`} tone="on" />
+                {groups.enabled.map((model) => (
+                  <ModelRow
+                    key={model.id}
+                    model={model}
+                    onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
+                    onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
+                    onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
+                    onRemove={() => onChange(models.filter((item) => item.id !== model.id))}
+                  />
+                ))}
+              </>
+            ) : null}
+            {groups.disabled.length > 0 ? (
+              <>
+                <GroupLabel label={`未启用 ${groups.disabledTotal}`} tone="off" />
+                {groups.disabled.map((model) => (
+                  <ModelRow
+                    key={model.id}
+                    model={model}
+                    onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
+                    onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
+                    onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
+                    onRemove={() => onChange(models.filter((item) => item.id !== model.id))}
+                  />
+                ))}
+              </>
+            ) : null}
           </div>
         )}
-        {truncated ? (
+        {groups.disabledTotal > groups.disabled.length ? (
           <p className="px-3 pb-1 pt-2 text-[11px] text-zinc-600">未启用的模型只显示前 80 个，可以用搜索或分类找到其余模型。</p>
         ) : null}
       </div>
     </Section>
+  );
+}
+
+function GroupLabel({ label, tone }: { label: string; tone: "on" | "off" }) {
+  return (
+    <div className="flex items-center gap-2 px-3 pb-1 pt-3">
+      <span className={`text-[11px] ${tone === "on" ? "text-emerald-300/80" : "text-zinc-500"}`}>{label}</span>
+      <span className="h-px flex-1 bg-white/6" />
+    </div>
   );
 }
 
@@ -319,7 +349,7 @@ function EmptyHint({ text }: { text: string }) {
   return <p className="px-3 py-8 text-center text-sm text-zinc-600">{text}</p>;
 }
 
-function visibleModels(models: CatalogModel[], capability: "all" | ModelCapability, query: string) {
+function groupModels(models: CatalogModel[], capability: "all" | ModelCapability, query: string) {
   const needle = query.trim().toLowerCase();
   const matched = models.filter(
     (model) =>
@@ -327,7 +357,7 @@ function visibleModels(models: CatalogModel[], capability: "all" | ModelCapabili
       (!needle || model.id.toLowerCase().includes(needle) || model.name.toLowerCase().includes(needle)),
   );
   const enabled = matched.filter((model) => model.enabled);
-  const rest = matched.filter((model) => !model.enabled);
+  const disabledAll = matched.filter((model) => !model.enabled);
   const limit = needle || capability !== "all" ? 200 : 80;
-  return [...enabled, ...rest.slice(0, limit)];
+  return { enabled, disabled: disabledAll.slice(0, limit), disabledTotal: disabledAll.length };
 }

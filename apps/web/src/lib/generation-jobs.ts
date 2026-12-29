@@ -3,10 +3,12 @@ import { splitOpenAIBase } from "@/lib/custom-channels";
 import { digest, reserveJob, JOB_TTL, loadGenerationJob, persistGenerationJob } from "@/lib/generation-job-store";
 import { explainProtocolError, isProtocolMismatch } from "@/lib/model-error";
 import { errorMessage } from "@/lib/upstream";
+import { falAudio } from "@/providers/fal";
 import { mediaAudio } from "@/providers/media";
 import { protocolAttempts } from "@/providers/protocols";
+import { replicateAudio } from "@/providers/replicate";
 import { findImageProvider, findVideoProvider } from "@/providers/registry";
-import type { ProviderAuth, VideoRequest } from "@/providers/types";
+import type { AudioProvider, ProviderAuth, VideoRequest } from "@/providers/types";
 
 export type PublicGenerationJob = {
   id: string;
@@ -261,8 +263,12 @@ export async function synthesizeSpeech(input: { auth: ProviderAuth; model: strin
   return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
-async function synthesizeMediaSpeech(input: AudioJobInput, onTaskId?: (taskId: string) => void) {
-  const created = await mediaAudio.create(input.auth, {
+async function synthesizeQueuedSpeech(
+  provider: AudioProvider,
+  input: AudioJobInput,
+  onTaskId?: (taskId: string) => void,
+) {
+  const created = await provider.create(input.auth, {
     model: input.model,
     prompt: input.text,
     voice: input.voice,
@@ -273,7 +279,7 @@ async function synthesizeMediaSpeech(input: AudioJobInput, onTaskId?: (taskId: s
   let misses = 0;
   for (let attempt = 0; attempt < 90; attempt += 1) {
     try {
-      const result = await mediaAudio.query(input.auth, created.taskId);
+      const result = await provider.query(input.auth, created.taskId);
       misses = 0;
       if (result.status === "failed") throw new FatalJobError(result.error || "语音生成失败");
       if (result.status === "completed" && result.audio) return result.audio;
@@ -288,8 +294,15 @@ async function synthesizeMediaSpeech(input: AudioJobInput, onTaskId?: (taskId: s
   throw new Error(error || "语音生成超时");
 }
 
+const QUEUED_AUDIO_PROVIDERS: Record<string, AudioProvider> = {
+  "media-audio": mediaAudio,
+  "fal-audio": falAudio,
+  "replicate-audio": replicateAudio,
+};
+
 export async function executeAudioGeneration(input: AudioJobInput, onTaskId?: (taskId: string) => void) {
-  if (input.protocol === "media-audio") return synthesizeMediaSpeech(input, onTaskId);
+  const queued = QUEUED_AUDIO_PROVIDERS[input.protocol];
+  if (queued) return synthesizeQueuedSpeech(queued, input, onTaskId);
   if (input.protocol && input.protocol !== "openai-speech") {
     throw new Error(`不支持的语音协议：${input.protocol}`);
   }

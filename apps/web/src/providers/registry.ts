@@ -1,10 +1,12 @@
 import { arkImage, arkVideo } from "./ark";
 import { dashscopeImage, dashscopeVideo, testDashscope } from "./dashscope";
+import { falImage, falVideo, testFal } from "./fal";
 import { geminiImage, geminiVideo, testGemini } from "./gemini";
 import { klingImage, klingVideo, testKling } from "./kling";
 import { mediaImage, mediaVideo } from "./media";
 import { openaiImages } from "./openai-images";
 import { openaiVideo } from "./openai-video";
+import { replicateImage, replicateVideo, testReplicate } from "./replicate";
 import type { ImageProtocolId, VideoProtocolId } from "./protocols";
 import type { ImageProvider, ProviderAuth, VideoProvider } from "./types";
 
@@ -16,6 +18,8 @@ const imageProviders: { [Id in ImageProtocolId]: ImageProvider<Id> } = {
   [dashscopeImage.id]: dashscopeImage,
   [klingImage.id]: klingImage,
   [geminiImage.id]: geminiImage,
+  [falImage.id]: falImage,
+  [replicateImage.id]: replicateImage,
 };
 
 const videoProviders: { [Id in VideoProtocolId]: VideoProvider<Id> } = {
@@ -25,6 +29,8 @@ const videoProviders: { [Id in VideoProtocolId]: VideoProvider<Id> } = {
   [dashscopeVideo.id]: dashscopeVideo,
   [klingVideo.id]: klingVideo,
   [geminiVideo.id]: geminiVideo,
+  [falVideo.id]: falVideo,
+  [replicateVideo.id]: replicateVideo,
 };
 
 /** 没有 OpenAI 兼容 /models 的内置渠道，测试连接时用各自的轻量接口验证鉴权。 */
@@ -32,6 +38,8 @@ export const channelTests: Record<string, (auth: ProviderAuth) => Promise<void>>
   dashscope: testDashscope,
   kling: testKling,
   gemini: testGemini,
+  fal: testFal,
+  replicate: testReplicate,
 };
 
 export function findImageProvider(id: unknown) {

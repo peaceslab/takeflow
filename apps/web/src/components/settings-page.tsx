@@ -4,7 +4,7 @@ import { CanvasBackup } from "./canvas-backup";
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CHANNELS, CLOUD_CHANNEL_IDS, isCloudChannel, type Channel } from "@/lib/channels";
-import { MODEL_CAPABILITIES, type CatalogModel, type ModelCapability } from "@/lib/model-catalog";
+import type { CatalogModel } from "@/lib/model-catalog";
 import { formatOllamaSize, type OllamaLocalModel } from "@/lib/ollama";
 import {
   loadChannelSettings,
@@ -16,8 +16,9 @@ import {
 } from "@/lib/settings-store";
 import { createCustomChannel, customChannelReady, type CustomChannel } from "@/lib/custom-channels";
 import { useWorkspace } from "@/lib/workspace-context";
+import { ChannelMark } from "./channel-logos";
 import { CustomChannelPanel } from "./custom-channel-panel";
-import { IconArchive, IconExternal, IconPlus, IconRestore, IconTrash } from "./icons";
+import { IconExternal, IconPlus, IconRestore, IconTrash } from "./icons";
 import { ModelCatalogEditor } from "./model-catalog-editor";
 import {
   ApiNotes,
@@ -31,11 +32,19 @@ import {
   type Feedback,
 } from "./settings-ui";
 
+type SettingsTab = "channels" | "archive" | "backup";
+
+const TABS: Array<{ id: SettingsTab; label: string }> = [
+  { id: "channels", label: "渠道" },
+  { id: "archive", label: "归档" },
+  { id: "backup", label: "画布备份" },
+];
+
 export function SettingsPage() {
   const { conversations, restoreConversation, deleteConversation } = useWorkspace();
   // 设置页只在客户端切换视图后挂载，可以直接读本地存储。
   const [settings, setSettings] = useState<ChannelSettingsState>(loadChannelSettings);
-  const [panel, setPanel] = useState<"channels" | "archive" | "backup">("channels");
+  const [tab, setTab] = useState<SettingsTab>("channels");
   const [selectedId, setSelectedId] = useState<string>(CLOUD_CHANNEL_IDS[0]);
   const [saved, setSaved] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -72,7 +81,7 @@ export function SettingsPage() {
   }
 
   function select(id: string) {
-    setPanel("channels");
+    setTab("channels");
     setSelectedId(id);
     setFeedback(null);
   }
@@ -94,12 +103,6 @@ export function SettingsPage() {
 
   function commitCatalog(channelId: CloudChannelId, models: CatalogModel[]) {
     commitSettings({ ...settings, [channelId]: { ...settings[channelId], models } });
-  }
-
-  function channelCapabilities(channel: Channel): ModelCapability[] {
-    if (channel.id === "ollama") return settings.ollama.models.length ? ["chat"] : [];
-    if (isCloudChannel(channel.id)) return enabledCapabilities(settings[channel.id].models);
-    return [];
   }
 
   function deleteCustomChannel(id: string) {
@@ -179,149 +182,143 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
-      <aside className="tf-scroll flex max-h-[30dvh] w-full md:max-h-none md:w-64 shrink-0 flex-col overflow-y-auto border-r border-white/6 px-3 py-6">
-        <div className="px-2">
-          <h1 className="text-lg font-medium text-zinc-100">设置</h1>
-          <p className="mt-0.5 text-xs text-zinc-500">渠道、备份与归档</p>
-        </div>
-
-        <NavGroup title="内置渠道">
-          {CHANNELS.map((channel) => (
-            <NavItem
-              key={channel.id}
-              active={panel === "channels" && channel.id === selectedId}
-              title={channel.name}
-              subtitle={channel.summary}
-              status={{ ready: channelReady(channel), label: statusLabel(channel), muted: channel.status === "soon" }}
-              capabilities={channelCapabilities(channel)}
-              onClick={() => select(channel.id)}
-            />
-          ))}
-        </NavGroup>
-
-        <NavGroup title="自定义渠道">
-          {settings.custom.map((channel) => {
-            const ready = customChannelReady(channel);
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="px-8 pt-6">
+        <div className="inline-flex rounded-full bg-white/10 p-1" role="tablist" aria-label="设置分类">
+          {TABS.map((item) => {
+            const active = tab === item.id;
             return (
-              <NavItem
-                key={channel.id}
-                active={panel === "channels" && selectedId === `custom:${channel.id}`}
-                title={channel.name || "自定义渠道"}
-                subtitle="OpenAI 兼容"
-                status={{ ready, label: ready ? "已配置" : "未配置" }}
-                capabilities={enabledCapabilities(channel.models)}
-                onClick={() => select(`custom:${channel.id}`)}
-              />
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab(item.id);
+                  setFeedback(null);
+                }}
+                className={`h-8 min-w-[72px] rounded-full px-4 text-[13px] transition-colors ${
+                  active ? "tf-tab-spectrum" : "text-zinc-300 hover:text-zinc-100"
+                }`}
+              >
+                {item.label}
+              </button>
             );
           })}
-          <button
-            type="button"
-            onClick={addCustomChannel}
-            className="flex h-9 items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/10 text-xs text-zinc-400 hover:border-white/20 hover:text-zinc-200"
-          >
-            <IconPlus className="size-3.5" />
-            添加渠道
-          </button>
-        </NavGroup>
+        </div>
+      </div>
 
-        <NavGroup title="其他">
-          <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10" onClick={() => setPanel("backup")}>画布备份</button>
-          <button
-            type="button"
-            onClick={() => setPanel("archive")}
-            className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-left transition-colors ${
-              panel === "archive" ? "bg-white/10" : "hover:bg-white/5"
-            }`}
-          >
-            <span className="flex items-center gap-2 text-sm text-zinc-200">
-              <IconArchive className="size-3.5" />
-              归档对话
-            </span>
-            <span className="text-xs text-zinc-500">{archived.length}</span>
-          </button>
-        </NavGroup>
-      </aside>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-10">
+        <div className={`mx-auto w-full ${tab === "channels" ? "max-w-[1080px]" : "max-w-[880px]"}`}>
+          {tab === "channels" ? (
+            <div className="grid gap-5 lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-7">
+              <aside className="flex flex-col gap-1 lg:sticky lg:top-0 lg:self-start">
+                {CHANNELS.map((channel) => (
+                  <ChannelNavItem
+                    key={channel.id}
+                    channelId={channel.id}
+                    name={channel.name}
+                    active={channel.id === selectedId}
+                    ready={channelReady(channel)}
+                    soon={channel.status === "soon"}
+                    onClick={() => select(channel.id)}
+                  />
+                ))}
+                {settings.custom.map((channel) => (
+                  <ChannelNavItem
+                    key={channel.id}
+                    channelId={channel.id}
+                    name={channel.name || "自定义渠道"}
+                    active={selectedId === `custom:${channel.id}`}
+                    ready={customChannelReady(channel)}
+                    onClick={() => select(`custom:${channel.id}`)}
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={addCustomChannel}
+                  className="mt-1 flex w-full items-center gap-3 rounded-xl border border-dashed border-white/12 px-2.5 py-2 text-sm text-zinc-400 transition-colors hover:border-white/25 hover:text-zinc-100"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/[0.06]">
+                    <IconPlus className="size-4" />
+                  </span>
+                  添加渠道
+                </button>
+              </aside>
 
-      <section className="tf-scroll min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl px-4 py-6 md:px-8">
-          {panel === "backup" ? <CanvasBackup /> : panel === "archive" ? (
+              <div className="min-w-0">
+                {customSelected ? (
+                  <CustomChannelPanel
+                    key={customSelected.id}
+                    channel={customSelected}
+                    onCommit={commitCustomChannel}
+                    onDelete={deleteCustomChannel}
+                    saved={saved}
+                  />
+                ) : (
+                  <ChannelPanel
+                    selected={selected}
+                    status={{ ready: channelReady(selected), label: statusLabel(selected) }}
+                    settings={settings}
+                    setSettings={setSettings}
+                    saved={saved}
+                    testing={testing}
+                    feedback={feedback}
+                    onSave={saveCurrent}
+                    onTest={testCurrent}
+                    onCatalog={commitCatalog}
+                  />
+                )}
+              </div>
+            </div>
+          ) : tab === "archive" ? (
             <ArchivePanel items={archived} onRestore={restoreConversation} onDelete={deleteConversation} />
-          ) : customSelected ? (
-            <CustomChannelPanel
-              key={customSelected.id}
-              channel={customSelected}
-              onCommit={commitCustomChannel}
-              onDelete={deleteCustomChannel}
-              saved={saved}
-            />
           ) : (
-            <ChannelPanel
-              selected={selected}
-              status={{ ready: channelReady(selected), label: statusLabel(selected) }}
-              settings={settings}
-              setSettings={setSettings}
-              saved={saved}
-              testing={testing}
-              feedback={feedback}
-              onSave={saveCurrent}
-              onTest={testCurrent}
-              onCatalog={commitCatalog}
-            />
+            <CanvasBackup />
           )}
         </div>
-      </section>
+      </div>
     </div>
   );
 }
 
-function NavGroup({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="mt-6">
-      <div className="px-2 text-[11px] font-medium tracking-wide text-zinc-600">{title}</div>
-      <div className="mt-2 flex flex-col gap-1">{children}</div>
-    </div>
-  );
-}
-
-function NavItem({
+function ChannelNavItem({
+  channelId,
+  name,
   active,
-  title,
-  subtitle,
-  status,
-  capabilities,
+  ready,
+  soon = false,
   onClick,
 }: {
+  channelId: string;
+  name: string;
   active: boolean;
-  title: string;
-  subtitle: string;
-  status: { ready: boolean; label: string; muted?: boolean };
-  capabilities: ModelCapability[];
+  ready: boolean;
+  soon?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-xl px-3 py-2.5 text-left transition-colors ${active ? "bg-white/10" : "hover:bg-white/5"}`}
+      aria-current={active ? "page" : undefined}
+      className={`tf-channel-tile relative flex w-full items-center gap-3 rounded-xl border border-transparent px-2.5 py-2 text-left ${
+        active ? "text-zinc-100" : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200"
+      }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm text-zinc-100">{title}</span>
-        <span
-          className={`flex shrink-0 items-center gap-1 text-[11px] ${
-            status.ready ? "text-emerald-300" : status.muted ? "text-zinc-600" : "text-zinc-500"
-          }`}
-        >
-          <span
-            className={`size-1.5 rounded-full ${
-              status.ready ? "bg-emerald-400" : status.muted ? "bg-zinc-700" : "bg-zinc-500"
-            }`}
-          />
-          {status.label}
-        </span>
-      </div>
-      <div className="mt-0.5 truncate text-xs text-zinc-500">{subtitle}</div>
-      <CapabilityTags items={capabilities} />
+      <span
+        className={`grid size-8 shrink-0 place-items-center rounded-lg border transition-colors ${
+          active ? "border-white/12 bg-white/12" : "border-white/6 bg-white/[0.04]"
+        }`}
+      >
+        <ChannelMark channelId={channelId} name={name} className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+      {soon ? (
+        <span className="shrink-0 rounded-full bg-white/6 px-1.5 py-0.5 text-[10px] text-zinc-500">即将</span>
+      ) : (
+        <span className={`size-1.5 shrink-0 rounded-full ${ready ? "bg-emerald-400" : "bg-zinc-600"}`} />
+      )}
     </button>
   );
 }
@@ -354,7 +351,7 @@ function ChannelPanel({
     <div className="space-y-5">
       <PanelHeader
         title={selected.name}
-        summary={`${selected.kind === "local" ? "本地" : "云端"} · ${selected.summary}`}
+        summary={selected.summary}
         status={status}
         actions={
           consoleLink ? (
@@ -371,7 +368,9 @@ function ChannelPanel({
         }
       />
 
-      <p className="rounded-xl bg-blue-200/5 px-4 py-3 text-sm leading-6 text-blue-100">选择渠道并保存连接信息 → 测试连接 → 启用所需模型并检查用途。仅体验画布示例无需配置。</p>
+      <p className="rounded-xl bg-blue-200/5 px-4 py-2.5 text-sm text-blue-100/90">
+        保存连接信息 → 测试连接 → 启用所需模型。仅浏览画布示例无需配置。
+      </p>
       {isCloudChannel(selected.id) ? (
         <>
           <CloudChannelForm
@@ -389,16 +388,17 @@ function ChannelPanel({
             channelId={selected.id}
             models={settings[selected.id].models}
             credentials={
-              selected.listModels
+              selected.listModels || selected.listModelsPath
                 ? { baseUrl: settings[selected.id].baseUrl, apiKey: settings[selected.id].apiKey }
                 : null
             }
+            fetchPath={selected.listModelsPath}
             onChange={(models) => onCatalog(selected.id as CloudChannelId, models)}
           />
         </>
       ) : selected.id === "ollama" ? (
         <>
-          <Section title="连接" description="无需 API Key，请先在本机启动 Ollama。">
+          <Section title="连接" description="无需 API Key，先在本机启动 Ollama。">
             <div className="px-5 py-4">
               <Field label="服务地址">
                 <TextInput
@@ -424,7 +424,7 @@ function ChannelPanel({
           </Section>
           <Section
             title="本地模型"
-            description={`${settings.ollama.models.length} 个 · 全部用于对话，测试连接时自动刷新`}
+            description={`${settings.ollama.models.length} 个 · 测试连接时自动刷新`}
           >
             {settings.ollama.models.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-zinc-600">还没有本地模型，点「测试连接」后会从 Ollama 读取。</p>
@@ -505,7 +505,7 @@ function CloudChannelForm({
     setSettings((prev) => ({ ...prev, [channelId]: { ...prev[channelId], ...patch } }));
 
   return (
-    <Section title="连接" description="填写地址和密钥后保存，再测试连接。">
+    <Section title="连接">
       <div className="px-5 py-4">
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Base URL">
@@ -580,34 +580,29 @@ const CHANNEL_NOTES: Record<CloudChannelId, ReactNode> = {
       本地代理在服务端直连 Google，国内网络需要给 Node 配置代理。
     </>
   ),
+  openrouter: (
+    <>
+      OpenRouter 聚合了各个厂商的大模型。在控制台创建 API Key（<code>sk-or-</code> 开头），Base URL 默认{" "}
+      <code>https://openrouter.ai/api/v1</code> 即可，走 OpenAI 兼容接口。对话、脚本、分镜和提示词优化走{" "}
+      <code>POST /v1/chat/completions</code>。保存密钥后拉取模型列表，再打开要用的对话模型。
+    </>
+  ),
+  fal: (
+    <>
+      fal.ai 提供大量生成式模型端点。在控制台创建 API Key，Base URL 默认{" "}
+      <code>https://queue.fal.run</code>。生图、视频和语音都走队列接口：提交任务后轮询状态，完成后取回结果。
+      调用参数按模型自己的 schema 自动映射，模型 ID 填端点名（如 <code>fal-ai/flux/schnell</code>）。保存密钥后拉取模型列表，再打开要用的模型。
+    </>
+  ),
+  replicate: (
+    <>
+      Replicate 上有很多开源模型。在控制台创建 API Token（<code>r8_</code> 开头），Base URL 默认{" "}
+      <code>https://api.replicate.com/v1</code>。生图、视频和语音都走 <code>POST /models/{"{owner}/{name}"}/predictions</code>{" "}
+      提交，再轮询 <code>GET /predictions/{"{id}"}</code>。调用参数按模型自己的 schema 自动映射，模型 ID 填{" "}
+      <code>owner/name</code>。保存密钥后拉取模型列表，再打开要用的模型。
+    </>
+  ),
 };
-
-const CAPABILITY_TONE: Record<ModelCapability, string> = {
-  chat: "bg-sky-500/12 text-sky-300",
-  image: "bg-emerald-500/12 text-emerald-300",
-  video: "bg-amber-500/12 text-amber-300",
-  audio: "bg-violet-500/12 text-violet-300",
-  unknown: "bg-zinc-500/15 text-zinc-400",
-};
-
-function enabledCapabilities(models: CatalogModel[]): ModelCapability[] {
-  return MODEL_CAPABILITIES.filter((item) =>
-    models.some((model) => model.enabled && model.capability === item.id),
-  ).map((item) => item.id);
-}
-
-function CapabilityTags({ items }: { items: ModelCapability[] }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="mt-1.5 flex flex-wrap gap-1">
-      {items.map((item) => (
-        <span key={item} className={`rounded px-1.5 py-px text-[10px] ${CAPABILITY_TONE[item]}`}>
-          {MODEL_CAPABILITIES.find((capability) => capability.id === item)?.label}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 function ArchivePanel({
   items,
@@ -620,7 +615,6 @@ function ArchivePanel({
 }) {
   return (
     <div className="space-y-5">
-      <PanelHeader title="归档对话" summary="已归档的对话不会出现在左侧列表，可以恢复或彻底删除。" />
       <Section title="已归档" description={`${items.length} 个对话`}>
         {items.length === 0 ? (
           <p className="px-5 py-10 text-center text-sm text-zinc-600">还没有归档对话。</p>

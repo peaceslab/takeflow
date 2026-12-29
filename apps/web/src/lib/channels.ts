@@ -21,11 +21,23 @@ export type Channel = {
   console?: { label: string; href: string };
   /** 是否提供 OpenAI 兼容的 GET /models，用于「拉取模型列表」。 */
   listModels?: boolean;
+  /** 不走 OpenAI 兼容 /models 时，用这个本地代理路由拉取模型列表。 */
+  listModelsPath?: string;
   presets: PresetModel[];
 };
 
 /** 填地址和 Key 的内置云端渠道，顺序即设置页和模型选择里的顺序。 */
-export const CLOUD_CHANNEL_IDS = ["token75", "manju", "ark", "dashscope", "kling", "gemini"] as const;
+export const CLOUD_CHANNEL_IDS = [
+  "token75",
+  "manju",
+  "ark",
+  "dashscope",
+  "kling",
+  "gemini",
+  "openrouter",
+  "fal",
+  "replicate",
+] as const;
 export type CloudChannelId = (typeof CLOUD_CHANNEL_IDS)[number];
 
 export function isCloudChannel(id: string): id is CloudChannelId {
@@ -69,7 +81,7 @@ export const CHANNELS: Channel[] = [
       { id: "tt-image-2-token", name: "GPT Image 2 官转", capability: "image", note: "官转 · 1K / 2K / 4K" },
       { id: "minimax-h3", name: "MiniMax H3", capability: "video", note: "文生仅 768P / 1080P，带参考图可用 2K / 4K" },
       { id: "seedance-2.0-guanfang", name: "Seedance 2.0", capability: "video", note: "480p / 720p / 1080p，4–15 秒" },
-      { id: "seedance-2.5-guanfang", name: "Seedance 2.5", capability: "video", note: "480p / 720p / 1080p，4–15 秒" },
+      { id: "seedance-2.5-guanfang", name: "Seedance 2.5", capability: "video", note: "480p / 720p / 1080p，4–30 秒" },
     ],
   },
   {
@@ -141,6 +153,39 @@ export const CHANNELS: Channel[] = [
       { id: "gemini-nano-banana-3", name: "Nano Banana 3", capability: "image", note: "1K / 2K / 4K · 文生、多图参考" },
       { id: "gemini-omni-1.2-flash", name: "Gemini Omni Flash", capability: "video", note: "720p / 1080p / 4K，3–15 秒，16:9 / 9:16" },
     ],
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    kind: "cloud",
+    status: "ready",
+    summary: "海外聚合：对话、多模态理解、脚本与提示词",
+    defaultBaseUrl: "https://openrouter.ai/api/v1",
+    console: { label: "OpenRouter 控制台", href: "https://openrouter.ai/keys" },
+    listModels: true,
+    presets: [],
+  },
+  {
+    id: "fal",
+    name: "fal.ai",
+    kind: "cloud",
+    status: "ready",
+    summary: "海外生成式平台：生图、视频、语音",
+    defaultBaseUrl: "https://queue.fal.run",
+    console: { label: "fal.ai 控制台", href: "https://fal.ai/dashboard/keys" },
+    listModelsPath: "/api/fal/models",
+    presets: [],
+  },
+  {
+    id: "replicate",
+    name: "Replicate",
+    kind: "cloud",
+    status: "ready",
+    summary: "海外模型市场：开源生图、视频、语音",
+    defaultBaseUrl: "https://api.replicate.com/v1",
+    console: { label: "Replicate 控制台", href: "https://replicate.com/account/api-tokens" },
+    listModelsPath: "/api/replicate/models",
+    presets: [],
   },
   {
     id: "ollama",

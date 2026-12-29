@@ -30,6 +30,27 @@ export const MEDIA_PROTOCOLS = [
   },
   { id: "kling-video", capability: "video", label: "可灵视频", path: "POST /v1/videos/{text2video|image2video}" },
   { id: "gemini-video", capability: "video", label: "Gemini Omni 视频", path: "POST /v1beta/interactions" },
+  { id: "fal-image", capability: "image", label: "fal.ai 生图", path: "POST queue.fal.run/{model}" },
+  { id: "fal-video", capability: "video", label: "fal.ai 视频", path: "POST queue.fal.run/{model}" },
+  { id: "fal-audio", capability: "audio", label: "fal.ai 语音", path: "POST queue.fal.run/{model}" },
+  {
+    id: "replicate-image",
+    capability: "image",
+    label: "Replicate 生图",
+    path: "POST api.replicate.com/v1/models/{model}/predictions",
+  },
+  {
+    id: "replicate-video",
+    capability: "video",
+    label: "Replicate 视频",
+    path: "POST api.replicate.com/v1/models/{model}/predictions",
+  },
+  {
+    id: "replicate-audio",
+    capability: "audio",
+    label: "Replicate 语音",
+    path: "POST api.replicate.com/v1/models/{model}/predictions",
+  },
   { id: "openai-speech", capability: "audio", label: "OpenAI 语音", path: "POST /v1/audio/speech" },
   { id: "media-audio", capability: "audio", label: "媒体接口语音", path: "POST /v1/media/generate" },
 ] as const;
