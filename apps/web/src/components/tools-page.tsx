@@ -24,6 +24,7 @@ import {
   patchGenerateVideoTool,
 } from "@/lib/tool-settings";
 import {
+  rulesFor,
   specForVideoModel,
   type VideoGenParams,
   type VideoRatio,
@@ -39,7 +40,7 @@ const QUALITY_LABEL: Record<ImageQuality, string> = {
 
 function videoModelNote(option: ModelOption) {
   if (option.model.capability === "unknown") return "未分类 · 需在设置里确认用途";
-  return option.model.note || specForVideoModel(option.model.id).note;
+  return option.model.note || specForVideoModel(option.model.id,option.channelId).note;
 }
 
 /** 选中的模型被停用或渠道被删时，改用第一个可用模型。 */
@@ -385,7 +386,7 @@ function VideoToolDetail({
   onOpenSettings: () => void;
   onChange: (patch: Partial<VideoGenParams>) => void;
 }) {
-  const spec = specForVideoModel(params.model);
+  const spec = specForVideoModel(params.model,params.channel);
   return (
     <div className="flex min-h-0 flex-1 flex-col px-8 py-10">
       <div className="mx-auto flex w-full max-w-[800px] flex-col">
@@ -453,7 +454,7 @@ function VideoToolDetail({
                 onClick={() => onChange({ ratio: item as VideoRatio })}
               />
             ))}
-            {spec.durations.map((item) => (
+            {rulesFor(spec,params.resolution).durations.map((item) => (
               <Chip
                 key={item}
                 active={params.duration === item}

@@ -2,12 +2,11 @@ import { NextResponse } from "next/server";
 import { acceptVideoJob } from "@/lib/generation-jobs";
 import {
   clampVideoParams,
-  inferVideoGenerateMode,
-  isVideoCapabilityModeCompatible,
+  videoConstraintError,
+  modesFor,
   parseVideoGenerateMode,
   pickCompatibleVideoCapabilityMode,
   specForVideoModel,
-  videoCapabilities,
   type VideoRatio,
   type VideoResolution,
 } from "@/lib/video-models";
@@ -17,6 +16,7 @@ import { explainProtocolError } from "@/lib/model-error";
 import { badRequest, providerFailure, readAuth } from "@/providers/route-utils";
 
 type Body = {
+  videoLimits?: import("@/lib/video-limits").VideoLimits;
   protocol?: string;
   baseUrl?: string;
   apiKey?: string;
@@ -38,20 +38,26 @@ type Body = {
 
 const stringList = (value: unknown) =>
   Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+    ? value.filter(
+        (item): item is string =>
+          typeof item === "string" && Boolean(item.trim()),
+      )
     : [];
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Body;
   const provider = findVideoProvider(body.protocol);
   const auth = readAuth(body);
-  const prompt = body.prompt?.trim();
-  if (!provider || !body.protocol) return badRequest(`不支持的视频协议：${body.protocol || "未指定"}`);
+  if (typeof body.model !== "string" || !body.model.trim())
+    return badRequest("缺少模型 ID");
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!provider || !body.protocol)
+    return badRequest(`不支持的视频协议：${body.protocol || "未指定"}`);
   if (!auth) return badRequest("缺少 API Key");
   if (!prompt) return badRequest("缺少 prompt");
 
   const requestedMode = parseVideoGenerateMode(body.mode);
-  const rawImages = requestedMode === "text-to-video" ? [] : stringList(body.images);
+  const rawImages = stringList(body.images);
   const rawVideos = stringList(body.videos);
   const rawAudios = stringList(body.audios);
   const counts = {
@@ -59,34 +65,45 @@ export async function POST(request: Request) {
     videoCount: rawVideos.length,
     audioCount: rawAudios.length,
   };
-  // 服务端不信任前端：用量表重新核一遍，图片、视频、音频一起判。
-  const modeConfigs = videoCapabilities(body.model, body.protocol).modes;
-  if (requestedMode) {
-    const requestedConfig = modeConfigs.find((item) => item.value === requestedMode);
-    if (!requestedConfig || !isVideoCapabilityModeCompatible(requestedConfig, counts)) {
-      return badRequest("当前参考素材和所选生成模式不匹配");
-    }
-  }
+  const channel = /^https:\/\/(?:www\.)?token75\.com(?:\/|$)/i.test(
+    body.baseUrl ?? "",
+  )
+    ? "token75"
+    : undefined;
+  const spec = specForVideoModel(
+    body.model,
+    channel,
+    body.videoLimits,
+    body.protocol,
+  );
+  if (body.mode && !requestedMode) return badRequest("不支持的生成模式");
+  const error = videoConstraintError(spec, {
+    ...counts,
+    mode: requestedMode,
+    resolution: body.resolution as string | undefined,
+    duration: body.duration == null ? undefined : Number(body.duration),
+    hasSound: body.hasSound === true,
+  });
+  if (error) return badRequest(error);
   const mode =
     requestedMode ??
-    pickCompatibleVideoCapabilityMode(modeConfigs, counts) ??
-    ((counts.videoCount > 0 || counts.audioCount > 0)
-      ? undefined
-      : inferVideoGenerateMode(counts.imageCount, body.model, body.protocol));
-  if (!mode) return badRequest("当前模型不支持参考视频或参考音频，请调整参考素材");
-
-  const images = mode === "text-to-video" ? [] : rawImages;
-  const videos = mode === "text-to-video" ? [] : rawVideos;
-  const audios = rawAudios;
-  const spec = specForVideoModel(body.model);
-  if (!images.length && spec.textResolutions && body.resolution && !spec.textResolutions.includes(body.resolution)) {
-    return badRequest(
-      `${spec.name} 文生视频只支持 ${spec.textResolutions.join(" / ")}，请调整分辨率，或先上传参考图。`,
+    pickCompatibleVideoCapabilityMode(
+      modesFor(spec, body.resolution as string | undefined),
+      counts,
     );
-  }
+  if (!mode) return badRequest("当前参考素材和所选生成模式不匹配");
+  const images = rawImages,
+    videos = rawVideos,
+    audios = rawAudios;
   const params = clampVideoParams(
-    { model: body.model, resolution: body.resolution, ratio: body.ratio, duration: body.duration },
-    { hasImages: images.length > 0 },
+    {
+      model: body.model,
+      channel,
+      resolution: body.resolution,
+      ratio: body.ratio,
+      duration: body.duration,
+    },
+    { hasImages: images.length > 0, limits: body.videoLimits },
   );
 
   const requestBody = {
@@ -105,9 +122,22 @@ export async function POST(request: Request) {
   const jobId = body.jobId?.trim();
   if (jobId) {
     try {
-      if (!(await acceptVideoJob(jobId, { protocol: body.protocol, auth, request: requestBody }))) return NextResponse.json({ ok: false, error: "任务号已用于其他请求" }, { status: 409 });
+      if (
+        !(await acceptVideoJob(jobId, {
+          protocol: body.protocol,
+          auth,
+          request: requestBody,
+        }))
+      )
+        return NextResponse.json(
+          { ok: false, error: "任务号已用于其他请求" },
+          { status: 409 },
+        );
     } catch {
-      return NextResponse.json({ ok: false, error: "无法登记任务，请检查本机临时目录后重试" }, { status: 503 });
+      return NextResponse.json(
+        { ok: false, error: "无法登记任务，请检查本机临时目录后重试" },
+        { status: 503 },
+      );
     }
     return NextResponse.json({ ok: true, jobId, detached: true });
   }
@@ -117,9 +147,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, taskId });
   } catch (error) {
     const raw = error instanceof Error ? error.message : "提交视频任务失败";
-    const explained = explainProtocolError(raw, body.protocol, requestBody.model);
+    const explained = explainProtocolError(
+      raw,
+      body.protocol,
+      requestBody.model,
+    );
     return providerFailure(
-      error instanceof ProviderError ? new ProviderError(explained, error.status) : new Error(explained),
+      error instanceof ProviderError
+        ? new ProviderError(explained, error.status)
+        : new Error(explained),
       "提交视频任务失败",
     );
   }

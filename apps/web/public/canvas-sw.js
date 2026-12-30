@@ -1,4 +1,5 @@
 // 画布上传的文件存在 IndexedDB 里。<img>/<video> 的请求不经过 window.fetch，由这里从 IndexedDB 取出。
+importScripts("/sdk/storage-worker.js");
 const DB_NAME = "takeflow-canvas";
 const DB_VERSION = 1;
 
@@ -14,7 +15,7 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" && event.request.method !== "HEAD") return;
   const url = new URL(event.request.url);
   const match = url.pathname.match(/^\/api\/canvas\/local-files\/([^/]+)$/);
-  if (!match || match[1] === "reserve") return;
+  if (url.origin !== self.location.origin || !match || match[1] === "reserve") return;
   event.respondWith(serveFile(match[1], event.request.headers.get("range"), event.request.method));
 });
 
@@ -90,6 +91,15 @@ async function serveFile(token, rangeHeader, method) {
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => reject(req.error);
     });
+    if (typeof blob?.s3Url === "string") {
+      const remote = await TakeFlowStorage.readPrivateObject(blob.s3Url, rangeHeader);
+      const headers = new Headers({ "Cache-Control": "private, no-store", "Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff" });
+      for (const name of ["content-length", "content-range", "content-type"]) {
+        if (remote.headers.has(name)) headers.set(name, remote.headers.get(name));
+      }
+      headers.set("Content-Disposition", "attachment");
+      return new Response(method === "HEAD" ? null : remote.body, { status: remote.status, headers });
+    }
     if (blob instanceof Blob) {
       const headers = {
         "Content-Type": blob.type || "application/octet-stream",

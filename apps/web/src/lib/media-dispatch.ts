@@ -1,7 +1,8 @@
+import { recordVideoHint } from "./video-policy";
 import type { MessageAttachment } from "./attachments";
 import type { ImageGenParams } from "./image-models";
 import type { ModelTarget } from "./model-catalog";
-import { resolveVideoGenerateMode, type VideoGenParams } from "./video-models";
+import { specForVideoModel,videoConstraintError,modesFor,pickCompatibleVideoCapabilityMode,isVideoCapabilityModeCompatible, type VideoGenParams } from "./video-models";
 import type { ImageTaskResult, VideoTaskResult } from "@/providers/types";
 
 type ApiResult<T> = ({ ok: true } & T) | { ok: false; error?: string };
@@ -179,9 +180,16 @@ export async function startVideo(
   origin?: string,
   signal?: AbortSignal,
 ): Promise<{ ok: boolean; error?: string; taskId?: string }> {
+  const spec=specForVideoModel(params.model,target.channelId,target.videoLimits,target.protocol);
+  const counts={imageCount:images.length,videoCount:0,audioCount:0};
+  const modes=modesFor(spec,params.resolution);
+  const mode=modes.find(m=>m.value===params.mode && isVideoCapabilityModeCompatible(m,counts))?.value ?? pickCompatibleVideoCapabilityMode(modes,counts);
+  const error=videoConstraintError(spec,{...counts,resolution:params.resolution,duration:params.duration,mode});
+  if(error)return {ok:false,error};
   const result = await callApi<{ taskId: string }>(
     "/api/generate/video",
     {
+      videoLimits:target.videoLimits,
       ...targetBody(target),
       model: params.model,
       prompt,
@@ -189,14 +197,14 @@ export async function startVideo(
       ratio: params.ratio,
       duration: params.duration,
       images,
-      mode: resolveVideoGenerateMode(params.mode, images.length, params.model),
+      mode,
       workflow: target.workflow,
     },
     origin,
     "提交视频任务失败",
     signal,
   );
-  return result.ok ? { ok: true, taskId: result.taskId } : { ok: false, error: result.error || "提交视频任务失败" };
+  return result.ok ? { ok: true, taskId: result.taskId } : { ok: false, error: recordVideoHint(target.channelId,params.model,result.error || "提交视频任务失败") };
 }
 
 export async function waitVideo(
@@ -226,7 +234,7 @@ export async function waitVideo(
       if (result.error) error = result.error;
       if (misses >= MAX_QUERY_MISSES) break;
     } else if (result.status === "failed") {
-      return { ok: false, error: result.error || "视频生成失败" };
+      return { ok: false, error: recordVideoHint(target.channelId,target.videoModelId??"",result.error || "视频生成失败") };
     } else if (result.status === "completed" && result.videos?.length) {
       return { ok: true, videos: result.videos };
     } else {

@@ -6,7 +6,7 @@ import {
   videoCapabilities,
   videoMaxReferenceImages,
   videoModeHasInputKind,
-} from "../../../../packages/react/src/video-capabilities.ts";
+} from "@takeflow/models/capabilities";
 
 const values = (model: string) =>
   videoCapabilities(model).modes.map((mode) => mode.value);

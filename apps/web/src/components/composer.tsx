@@ -40,6 +40,7 @@ import {
   attachmentAccept,
   filesToAttachments,
   mentionLabelFor,
+  mentionPreviewHtml,
 } from "@/lib/attachments";
 import { AssetMentionItems, useAssetMentions } from "@canvas/components/assets/AssetMentionMenu";
 import { AgentAttachmentMenu } from "@canvas/components/flow/agent/AgentAttachmentMenu";
@@ -487,6 +488,8 @@ export function Composer() {
                 setAttachments((list) => list.filter((item) => item.id !== id));
                 setAttachError("");
               }}
+              renderMentionPreview={mentionPreviewHtml}
+              mentionChipClass="tf-chip-static"
             />
           ) : (
             <textarea

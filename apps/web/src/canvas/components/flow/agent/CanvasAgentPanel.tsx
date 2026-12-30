@@ -20,7 +20,7 @@ import { ChatModelGuide, ChatParamsBar } from "@/components/chat-params-bar";
 import { CrescentSpinner } from "@/components/crescent-spinner";
 import { MessageAttachments } from "@/components/attachment-strip";
 import { MarkdownContent } from "@/components/markdown-content";
-import { mentionLabelFor } from "@/lib/attachments";
+import { mentionLabelFor, mentionPreviewHtml } from "@/lib/attachments";
 import { loadComposerSkills, USER_SKILLS_CHANGED_EVENT, type ListedSkill } from "@/lib/listed-skills";
 import type { MessageAttachment } from "@/lib/types";
 import { AssetMentionItems, useAssetMentions } from "@canvas/components/assets/AssetMentionMenu";
@@ -599,17 +599,6 @@ function mentionIconHtml(item: MessageAttachment) {
   const url = item.dataUrl || item.remoteUrl || "";
   if (!url || (item.kind !== "image" && item.kind !== "video")) return iconForKind(item.kind);
   const style = "display:block;width:100%;height:100%;object-fit:cover;border-radius:4px";
-  if (item.kind === "video") {
-    return `<video src="${escapeHtmlAttribute(url)}" muted playsinline preload="metadata" style="${style}"></video>`;
-  }
-  return `<img src="${escapeHtmlAttribute(url)}" alt="" style="${style}" />`;
-}
-
-/** 悬浮标签时的大图预览，只有图片、视频有。 */
-function mentionPreviewHtml(item: MessageAttachment): string | null {
-  const url = item.dataUrl || item.remoteUrl || "";
-  if (!url || (item.kind !== "image" && item.kind !== "video")) return null;
-  const style = "display:block;width:auto;height:auto;max-width:280px;max-height:280px;border-radius:6px";
   if (item.kind === "video") {
     return `<video src="${escapeHtmlAttribute(url)}" muted playsinline preload="metadata" style="${style}"></video>`;
   }

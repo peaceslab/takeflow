@@ -1,6 +1,6 @@
 # @takeflow/react
 
-React 19 canvas SDK preview. The host owns AI credentials, billing and user identity. With no adapters the canvas uses browser IndexedDB, with generation disabled.
+React 19 canvas SDK Alpha. Install the verified local tarball with `pnpm add ./takeflow-react.tgz`. Use `createLazyStorage` from `@takeflow/react/storage` to initialize authenticated file access once per workspace. Keep credentials on your server. The host owns AI credentials, billing and user identity. With no adapters the canvas uses browser IndexedDB, with generation disabled.
 
 ```tsx
 "use client";

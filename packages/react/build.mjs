@@ -6,6 +6,10 @@ import { execFileSync } from "node:child_process";
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], {
   stdio: "inherit",
 });
+// Inline the public, dependency-free entry to keep the React tarball standalone.
+const entry = new URL(import.meta.resolve("@takeflow/models/capabilities"));
+copyFileSync(entry, "dist/video-capabilities.js");
+copyFileSync(new URL("capabilities.d.ts", entry), "dist/video-capabilities.d.ts");
 copyFileSync("../../LICENSE", "LICENSE");
 copyFileSync("src/styles.d.ts", "dist/styles.d.ts");
 const read = (f) => readFileSync(f, "utf8");

@@ -36,9 +36,42 @@ export type PromptAdapter = Collection<{
   name: string;
   text: string;
 }>;
+/** 存储后端能力声明：调用方据此决定签名、加工、清理等入口的显隐。 */
+export type StorageCapabilities = {
+  /** 能生成可长期访问的公开 URL（公共桶 / 本地文件路由）。 */
+  publicUrl?: boolean;
+  /** 能生成限时签名 URL（私有桶）。 */
+  signedUrl?: boolean;
+  /** 取回时可做图片缩放 / 视频截帧等在线加工。 */
+  transform?: boolean;
+  /** 单对象字节上限；未声明表示不限制。 */
+  maxObjectSize?: number;
+  /** 可枚举对象，用作用量统计与清理。 */
+  listable?: boolean;
+  /** 数据落在持久存储（服务端对象存储）而非易失的浏览器缓存。 */
+  persistent?: boolean;
+};
+export type StoragePutOptions = {
+  contentType?: string;
+};
+/** 对象元信息；`id` 为适配器内部键。 */
+export type StorageEntry = {
+  id: string;
+  size: number;
+  updatedAt?: number;
+};
 export type StorageAdapter = {
-  put(id: string, file: Blob): Promise<void>;
+  put(id: string, file: Blob, options?: StoragePutOptions): Promise<void>;
   get(id: string): Promise<Blob>;
+  /** 删除对象；对不存在的对象应视为成功。 */
+  delete?(id: string): Promise<void>;
+  /** 读取对象元信息；不存在返回 null。 */
+  head?(id: string): Promise<StorageEntry | null>;
+  /** 枚举对象，用于统计总占用与清理。 */
+  list?(prefix?: string): Promise<StorageEntry[]>;
+  /** 生成可直接使用的访问 URL；本地后端可返回读取路径。 */
+  url?(id: string): Promise<string>;
+  capabilities?: StorageCapabilities;
 };
 export type Parameter = {
   type: "string" | "number" | "integer" | "boolean";

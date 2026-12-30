@@ -4,7 +4,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { bindCanvasTools } from "@canvas/lib/flow/canvasToolsI18n";
 import { hasUnfilledPromptArgument } from "@canvas/lib/flow/promptSubmitGuard";
 import { parseSelection } from "@/lib/model-catalog";
-import { specForVideoModel, type VideoResolution } from "@/lib/video-models";
+import { estimateVideoCost } from "@takeflow/models";
+import { specForVideoModel, rulesFor, modesFor, allowedResolutions, billingLabels } from "@/lib/video-models";
 import { toast } from "sonner";
 import { belowNodeAnchorMargin } from "@canvas/lib/flow/expandedResultLayout";
 
@@ -1403,9 +1404,21 @@ export function NodeOperationPanel({
   ]);
 
   // 当前选择的 provider 对象
+  const activeVideoSpec = useMemo(() => {
+    const selected = provider && parseSelection(provider);
+    if(!selected || !providers.find(p=>p.id===provider)?.supportedVideoDurations) return;
+    return specForVideoModel(selected.modelId,selected.channelId);
+  },[provider,providers]);
   const currentProvider = useMemo(() => {
-    return providers.find((p) => p.id === provider);
-  }, [providers, provider]);
+    const current = providers.find(p => p.id === provider);
+    if (!current || !activeVideoSpec) return current;
+    const rule = rulesFor(activeVideoSpec,videoResolution);
+    return {...current,
+      supportedVideoDurations:rule.durations.map(value=>({value,label:value+" 秒"+(rule.durations.length===1?"（固定）":"")})),
+      supportedVideoModes:modesFor(activeVideoSpec,videoResolution),
+      supportsVideoSoundToggle:rule.sound,
+      defaultVideoDuration:rule.durations.includes(activeVideoSpec.defaultDuration)?activeVideoSpec.defaultDuration:rule.durations[0]};
+  }, [providers,provider,videoResolution,activeVideoSpec]);
   const selectedDiscountBadge = getProviderDiscountBadge(currentProvider?.id);
 
   const selectableVideoAspectRatios = useMemo(
@@ -1417,18 +1430,17 @@ export function NodeOperationPanel({
       ),
     [currentProvider?.supportedVideoAspectRatios, provider, videoMode],
   );
-  const videoHasReferenceImages =
-    (localMedia?.images?.length ?? 0) > 0 || (videoConnectedImageCount ?? 0) > 0;
   const selectableVideoResolutions = useMemo(() => {
     const list = currentProvider?.supportedVideoResolutions;
-    if (!list?.length || !currentProvider) return list;
-    const modelId = parseSelection(currentProvider.id)?.modelId ?? currentProvider.id;
-    const spec = specForVideoModel(modelId);
-    if (videoHasReferenceImages || !spec.textResolutions?.length) return list;
-    const allowed = new Set<string>(spec.textResolutions);
-    const filtered = list.filter((item) => allowed.has(item.value as VideoResolution));
-    return filtered.length ? filtered : list;
-  }, [currentProvider, videoHasReferenceImages]);
+    if (!list?.length || !activeVideoSpec) return list;
+    const allowed = new Set<string>(allowedResolutions(activeVideoSpec,{
+      imageCount:Math.max(connectedVideoInputCounts.imageCount,localMedia?.images?.length??0),
+      videoCount:Math.max(connectedVideoInputCounts.videoCount,localMedia?.videos?.length??0),
+      audioCount:Math.max(connectedVideoInputCounts.audioCount,localMedia?.audios?.length??0),
+    }));
+    const result=list.filter(item=>allowed.has(item.value));
+    return result.length===1?[{...result[0],label:result[0].value+"（固定）"}]:result;
+  }, [currentProvider,activeVideoSpec,connectedVideoInputCounts,localMedia]);
   const videoEditMode = isVideoEditMode(videoMode);
   const videoExtendMode = isVideoExtendMode(videoMode);
   const ratioFollowsVideo = videoEditMode || videoExtendMode;
@@ -1654,6 +1666,7 @@ export function NodeOperationPanel({
       }
     }
 
+    if (activeVideoSpec && !currentProvider.supportsVideoSoundToggle && videoHasSound && onVideoHasSoundChange) onVideoHasSoundChange(false,{source:"auto"});
     if (currentProvider.supportsVideoSoundToggle && onVideoHasSoundChange) {
       onVideoHasSoundChange(
         typeof videoHasSound === "boolean"
@@ -1714,6 +1727,7 @@ export function NodeOperationPanel({
     videoResolution,
     onVideoResolutionChange,
     selectableVideoResolutions,
+    activeVideoSpec,
     draftModeOn,
     videoMode,
     onVideoModeChange,
@@ -2797,6 +2811,11 @@ export function NodeOperationPanel({
                                 (ar) => ar.value === videoAspectRatio,
                               )?.label || t("ops.aspect"),
                       );
+                    }
+                    if (activeVideoSpec?.billing) {
+                      parts.push(billingLabels[activeVideoSpec.billing]);
+                      const estimate=estimateVideoCost(activeVideoSpec.limits,videoDuration??0);
+                      if(estimate)parts.push(estimate);
                     }
                     if (
                       selectableVideoResolutions?.length &&

@@ -206,6 +206,21 @@ export function attachmentPreviewSrc(item: MessageAttachment) {
   return item.dataUrl || item.remoteUrl || "";
 }
 
+function escapeHtmlAttribute(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** 悬浮 @ 参考标签时的大图预览：只有图片、视频有，返回 HTML 片段。 */
+export function mentionPreviewHtml(item: MessageAttachment): string | null {
+  const url = item.dataUrl || item.remoteUrl || "";
+  if (!url || (item.kind !== "image" && item.kind !== "video")) return null;
+  const style = "display:block;width:auto;height:auto;max-width:280px;max-height:280px;border-radius:6px";
+  if (item.kind === "video") {
+    return `<video src="${escapeHtmlAttribute(url)}" muted playsinline preload="metadata" style="${style}"></video>`;
+  }
+  return `<img src="${escapeHtmlAttribute(url)}" alt="" style="${style}" />`;
+}
+
 /** GPT 等对话接口不能把 /api/imagegen/file/... 这种相对路径当 base64。 */
 export function chatImageUrl(item: MessageAttachment, origin = "") {
   if (isInlineImageUrl(item.dataUrl) || item.dataUrl.startsWith("data:image/")) {

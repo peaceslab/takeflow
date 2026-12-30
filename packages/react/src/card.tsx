@@ -19,13 +19,16 @@ function Preview({ id }: { id: string }) {
     let live = true,
       blob = "";
     async function load() {
-      const file = await api.adapters.assets?.resolve(id);
+      const { assets, storage } = api.adapters;
+      const file = await (assets ? assets.resolve(id) : storage?.get(id));
       if (!live) return;
       if (file instanceof Blob) set((blob = URL.createObjectURL(file)));
       else if (file && /^(https?:|blob:|\/|data:image\/)/.test(file)) set(file);
       else set("missing");
     }
-    load().catch(() => set("missing"));
+    load().catch(() => {
+      if (live) set("missing");
+    });
     return () => {
       live = false;
       if (blob) URL.revokeObjectURL(blob);

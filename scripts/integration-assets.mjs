@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
@@ -13,6 +15,15 @@ import { dirname, join, resolve } from "node:path";
 
 // Only publish the allowlisted SDK artifacts and documentation, never a workspace directory.
 const root = resolve("apps/web/public/sdk");
+await build({
+  entryPoints: ["apps/web/src/canvas/lib/api/storage-backend.ts"],
+  tsconfig: "apps/web/tsconfig.json",
+  bundle: true,
+  minify: true,
+  format: "iife",
+  globalName: "TakeFlowStorage",
+  outfile: join(root, "storage-worker.js"),
+});
 const read = (name) => readFileSync(name, "utf8");
 const copy = (source, target = source) => {
   const path = join(root, target);
@@ -21,22 +32,15 @@ const copy = (source, target = source) => {
 };
 const staging = mkdtempSync(join(tmpdir(), "takeflow-sdk-"));
 try {
-  execFileSync(process.execPath, [
-    process.env.npm_execpath,
-    "--filter",
-    "@takeflow/react",
-    "pack",
-    "--pack-destination",
-    staging,
-  ]);
-  const { version } = JSON.parse(read("packages/react/package.json"));
-  copy(
-    join(staging, "takeflow-react-" + version + ".tgz"),
-    "takeflow-react.tgz",
-  );
+  for (const name of ["react","models"]) {
+    execFileSync(process.execPath,[process.env.npm_execpath,"--filter","@takeflow/"+name,"pack","--pack-destination",staging]);
+    const {version}=JSON.parse(read("packages/"+name+"/package.json"));
+    copy(join(staging,"takeflow-"+name+"-"+version+".tgz"),"takeflow-"+name+".tgz");
+  }
 } finally {
   rmSync(staging, { recursive: true, force: true });
 }
+copy("examples/vanilla-embed/demo.html", "demo.html");
 for (const name of ["elements.js", "THIRD-PARTY.txt"])
   copy("packages/react/dist/" + name, name);
 for (const name of [
@@ -75,4 +79,40 @@ writeFileSync(
   ]
     .map((name, i) => (i < 2 ? name : "## " + name + "\n\n" + read(name)))
     .join("\n\n"),
+);
+
+const manifest = {
+  name: "@takeflow/react",
+  version: JSON.parse(read("packages/react/package.json")).version,
+  channel:
+    JSON.parse(read("packages/react/package.json"))
+      .version.split("-")[1]
+      ?.split(".")[0] ?? "latest",
+  models: {name:"@takeflow/models",version:JSON.parse(read("packages/models/package.json")).version,guide:"docs/integration/video-specs.md"},
+  guide: "docs/integration/AI-INTEGRATION.md",
+  openapi: "docs/openapi/takeflow-host.yaml",
+  sha256: Object.fromEntries(
+    [
+      "demo.html",
+      "docs/architecture-upgrade.md",
+      "takeflow-react.tgz",
+      "takeflow-models.tgz",
+      "elements.js",
+      "llms-full.txt",
+      "THIRD-PARTY.txt",
+      "LICENSE",
+      "docs/openapi/takeflow-host.yaml",
+      ...guides,
+      ...examples,
+    ].map((name) => [
+      name,
+      createHash("sha256")
+        .update(readFileSync(join(root, name)))
+        .digest("hex"),
+    ]),
+  ),
+};
+writeFileSync(
+  join(root, "manifest.json"),
+  JSON.stringify(manifest, null, 2) + "\n",
 );

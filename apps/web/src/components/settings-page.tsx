@@ -1,6 +1,7 @@
 "use client";
 
 import { CanvasBackup } from "./canvas-backup";
+import { StoragePanel } from "./storage-panel";
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CHANNELS, CLOUD_CHANNEL_IDS, isCloudChannel, type Channel } from "@/lib/channels";
@@ -44,7 +45,7 @@ import {
   type Feedback,
 } from "./settings-ui";
 
-type SettingsTab = "channels" | "archive" | "backup";
+type SettingsTab = "channels" | "archive" | "backup" | "storage";
 
 /** 左侧渠道列表的第一项：跨渠道的已添加模型总览。 */
 const MODELS_ID = "__models__";
@@ -53,6 +54,7 @@ const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "channels", label: "渠道" },
   { id: "archive", label: "归档" },
   { id: "backup", label: "画布备份" },
+  { id: "storage", label: "存储" },
 ];
 
 export function SettingsPage() {
@@ -276,7 +278,7 @@ export function SettingsPage() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-10">
-        <div className={`mx-auto w-full ${tab === "archive" || tab === "backup" ? "max-w-[880px]" : "max-w-[1080px]"}`}>
+        <div className={`mx-auto w-full ${tab === "channels" ? "max-w-[1080px]" : "max-w-[880px]"}`}>
           {tab === "channels" ? (
             <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-7">
               <aside className="flex flex-col gap-1 lg:sticky lg:top-0 lg:self-start">
@@ -367,8 +369,10 @@ export function SettingsPage() {
             </div>
           ) : tab === "archive" ? (
             <ArchivePanel items={archived} onRestore={restoreConversation} onDelete={deleteConversation} />
-          ) : (
+          ) : tab === "backup" ? (
             <CanvasBackup />
+          ) : (
+            <StoragePanel />
           )}
         </div>
       </div>

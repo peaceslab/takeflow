@@ -17,6 +17,7 @@ import {
 } from "@/lib/image-models";
 import {
   clampVideoDuration,
+  rulesFor,
   specForVideoModel,
   videoResolutions,
   type VideoDuration,
@@ -238,8 +239,8 @@ function ImageApprovalPicker({ approval, onConfirm, onCancel }: ApprovalPickerPr
 }
 
 function VideoApprovalPicker({ approval, onConfirm, onCancel }: ApprovalPickerProps) {
-  const spec = specForVideoModel(approval.model);
-  const resolutions = videoResolutions(spec.id, Boolean(approval.referenceImages));
+  const spec = specForVideoModel(approval.model,approval.videoChannel);
+  const resolutions = videoResolutions(spec.id, Boolean(approval.referenceImages),approval.videoChannel);
   const [jobs, setJobs] = useState<AgentApprovalJob[]>(() => jobsWithDuration(approval));
   const [ratio, setRatio] = useState<VideoRatio>(
     spec.ratios.includes(approval.ratio as VideoRatio) ? (approval.ratio as VideoRatio) : spec.defaultRatio,
@@ -280,11 +281,11 @@ function VideoApprovalPicker({ approval, onConfirm, onCancel }: ApprovalPickerPr
                 jobs: jobs.map((job) => ({
                   ...job,
                   prompt: job.prompt.trim(),
-                  duration: clampVideoDuration(job.duration, spec.durations),
+                  duration: clampVideoDuration(job.duration, rulesFor(spec,resolution).durations),
                 })),
                 ratio,
                 resolution,
-                duration: clampVideoDuration(jobs[0]?.duration, spec.durations),
+                duration: clampVideoDuration(jobs[0]?.duration, rulesFor(spec,resolution).durations),
               })
             }
             className="h-8 rounded-full bg-white px-3 text-[13px] font-medium text-zinc-950 disabled:bg-white/12 disabled:text-zinc-500"
@@ -310,7 +311,7 @@ function VideoApprovalPicker({ approval, onConfirm, onCancel }: ApprovalPickerPr
             />
             {many ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {spec.durations.map((item) => (
+                {rulesFor(spec,resolution).durations.map((item) => (
                   <Chip
                     key={item}
                     active={job.duration === item}
@@ -338,13 +339,13 @@ function VideoApprovalPicker({ approval, onConfirm, onCancel }: ApprovalPickerPr
             key={item}
             active={resolution === item}
             label={item}
-            onClick={() => setResolution(item)}
+            onClick={() => { setResolution(item); setJobs(prev=>prev.map(job=>({...job,duration:clampVideoDuration(job.duration,rulesFor(spec,item).durations)}))); }}
           />
         ))}
       </OptionRow>
       {many ? null : (
         <OptionRow label="时长">
-          {spec.durations.map((item) => (
+          {rulesFor(spec,resolution).durations.map((item) => (
             <Chip
               key={item}
               active={jobs[0]?.duration === item}
@@ -361,10 +362,10 @@ function VideoApprovalPicker({ approval, onConfirm, onCancel }: ApprovalPickerPr
 }
 
 function jobsWithDuration(approval: AgentApproval) {
-  const spec = specForVideoModel(approval.model);
+  const spec = specForVideoModel(approval.model,approval.videoChannel);
   return approvalJobs(approval).map((job) => ({
     ...job,
-    duration: clampVideoDuration(job.duration ?? approval.duration, spec.durations),
+    duration: clampVideoDuration(job.duration ?? approval.duration, rulesFor(spec,approval.resolution).durations),
   }));
 }
 

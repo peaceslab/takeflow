@@ -1,3 +1,4 @@
+import { recordVideoHint } from "@/lib/video-policy";
 /**
  * 画布的文本、生图、生视频、语音都在浏览器里调度：按节点选的模型找到 TakeFlow 渠道，
  * 调 /api/generate 或对话接口，结果通过任务广播写回节点。图片、视频、音频会再存进 IndexedDB。
@@ -23,18 +24,16 @@ import {
 import { hydrateChannelSettings, loadChannelSettings, saveChannelSettings } from "@/lib/settings-store";
 import {
   clampVideoParams,
-  inferVideoGenerateMode,
-  isVideoCapabilityModeCompatible,
+  videoConstraintError,
+  modesFor,
   parseVideoGenerateMode,
   pickCompatibleVideoCapabilityMode,
   specForVideoModel,
-  videoMaxReferenceImages,
   videoModeConfigs,
-  videoResolutions,
-  videoSupportsSoundToggle,
 } from "@/lib/video-models";
 import type { ApiProviderInfo } from "@canvas/types/api";
 import { loadGenerationTaskRecords, saveGenerationTaskRecord } from "./browser-flow-store";
+import { readableS3Url } from "../api/storage-backend";
 import { recordGeneration, storeGeneratedMedia, type GenerationRecord } from "./generation-history";
 
 export type LocalTask = {
@@ -127,22 +126,20 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
     };
   });
   const videos = modelOptions(settings, "video").map((option): ApiProviderInfo => {
-    const spec = specForVideoModel(option.model.id);
-    const soundToggle = videoSupportsSoundToggle(option.model.protocol, option.model.id);
+    const spec = specForVideoModel(option.model.id,option.channelId);
+    const soundToggle = spec.limits.sound;
     return {
       id: option.value,
       name: option.model.name,
-      description: option.channelName,
+      description: [option.channelName,spec.note].join(" · "),
       supportedTypes: ["video"],
       supportedVideoAspectRatios: spec.ratios.map(label),
       supportedVideoDurations: spec.durations.map((value) => ({ value, label: `${value} 秒` })),
       defaultVideoDuration: spec.defaultDuration,
-      supportedVideoResolutions: [
-        ...new Set([...videoResolutions(option.model.id, false), ...videoResolutions(option.model.id, true)]),
-      ].map(label),
+      supportedVideoResolutions: spec.resolutions.map(label),
       defaultVideoResolution: spec.defaultResolution,
       // 模式清单、图片上限、音视频参考槽位全部由能力表下发，避免各处手写而漂移。
-      supportedVideoModes: videoModeConfigs(option.model.id, option.model.protocol),
+      supportedVideoModes: videoModeConfigs(option.model.id, option.model.protocol,option.channelId),
       ...(soundToggle ? { supportsVideoSoundToggle: true, defaultHasSound: true } : {}),
     };
   });
@@ -243,8 +240,14 @@ const LOCAL_URL = /^(\/|blob:)/;
 
 /** 上游拿不到浏览器里的本地文件，提交前转成 data URL。 */
 export async function portableUrl(url: string) {
+  if (/^https?:/.test(url)) {
+    const signed = await readableS3Url(url);
+    if (signed) return signed;
+  }
   if (!LOCAL_URL.test(url) && !url.startsWith(window.location.origin)) return url;
-  const blob = await (await fetch(url)).blob();
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("参考素材读取失败");
+  const blob = await response.blob();
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -309,6 +312,8 @@ async function remember(taskId: string) {
 }
 
 function fail(taskId: string, error?: string) {
+  const selection=parseSelection(resumeMeta.get(taskId)?.provider || "");
+  if(error && selection && tasks.get(taskId)?.type==="video")error=recordVideoHint(selection.channelId,selection.modelId,error);
   records.delete(taskId);
   update(taskId, { status: "failed", error });
   void remember(taskId);
@@ -901,9 +906,7 @@ export async function submitLocalVideo(body: Record<string, unknown>) {
   const prompt = String(body.prompt || "").trim();
   if (!prompt) throw new Error("请先填写提示词");
   const requestedMode = parseVideoGenerateMode(body.mode);
-  const modeConfigs = videoModeConfigs(model, target.protocol);
-  // 文生视频模式显式声明「不用参考图」时忽略连线上的图片，与画布侧一致。
-  const rawImages = requestedMode === "text-to-video" ? [] : stringList(body.inputImages);
+  const rawImages = stringList(body.inputImages);
   const rawVideos = stringList(body.inputVideos);
   const rawAudios = stringList(body.inputAudios);
   const counts = {
@@ -911,25 +914,12 @@ export async function submitLocalVideo(body: Record<string, unknown>) {
     videoCount: rawVideos.length,
     audioCount: rawAudios.length,
   };
-  if (requestedMode) {
-    const requestedConfig = modeConfigs.find((item) => item.value === requestedMode);
-    if (!requestedConfig || !isVideoCapabilityModeCompatible(requestedConfig, counts)) {
-      throw new Error("当前参考素材和所选生成模式不匹配");
-    }
-  }
-  const mode =
-    requestedMode ??
-    pickCompatibleVideoCapabilityMode(modeConfigs, counts) ??
-    ((counts.videoCount > 0 || counts.audioCount > 0)
-      ? undefined
-      : inferVideoGenerateMode(counts.imageCount, model, target.protocol));
-  if (!mode) {
-    throw new Error("这个模型不支持参考视频或参考音频，请换模型或去掉参考素材");
-  }
-  const maxImages = videoMaxReferenceImages(model);
-  if (rawImages.length > maxImages) {
-    throw new Error(`这个模型最多使用 ${maxImages} 张参考图`);
-  }
+  const spec=specForVideoModel(model,target.channelId,undefined,target.protocol);
+  if (body.mode && !requestedMode) throw new Error("不支持的生成模式");
+  const error=videoConstraintError(spec,{...counts,mode:requestedMode,resolution:body.resolution as string|undefined,duration:body.duration==null?undefined:Number(body.duration),hasSound:body.hasSound===true});
+  if(error) throw new Error(error);
+  const mode=requestedMode ?? pickCompatibleVideoCapabilityMode(modesFor(spec,body.resolution as string|undefined),counts);
+  if(!mode) throw new Error("当前参考素材和所选生成模式不匹配");
   const images = await Promise.all(rawImages.map(portableUrl));
   const videos = await Promise.all(rawVideos.map(portableUrl));
   const audios = await Promise.all(rawAudios.map(portableUrl));
@@ -983,6 +973,7 @@ async function runVideo(
 ) {
   try {
     await acceptJob("/api/generate/video", {
+      videoLimits: target.videoLimits,
       protocol: target.protocol,
       baseUrl: target.baseUrl,
       apiKey: target.apiKey,

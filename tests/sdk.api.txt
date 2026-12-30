@@ -1,5 +1,5 @@
 // @takeflow/react public API
-{".":"./dist/index.js","./core":"./dist/core.js","./adapters":"./dist/adapters.js","./embed":"./dist/embed.js","./library":"./dist/library.js","./editor":"./dist/editor.js","./stage":"./dist/stage.js","./commands":"./dist/commands.js","./styles.css":"./dist/styles.css","./elements.js":"./dist/elements.js"}
+{".":"./dist/index.js","./core":"./dist/core.js","./adapters":"./dist/adapters.js","./storage":"./dist/storage.js","./embed":"./dist/embed.js","./library":"./dist/library.js","./editor":"./dist/editor.js","./stage":"./dist/stage.js","./commands":"./dist/commands.js","./styles.css":"./dist/styles.css","./elements.js":"./dist/elements.js"}
 // adapters.d.ts
 import type { TakeFlowAdapters, StorageAdapter } from "./contracts.js";
 export declare function createLocalAdapters(user?: string, workspace?: string, storage?: StorageAdapter): TakeFlowAdapters;
@@ -236,9 +236,42 @@ export type PromptAdapter = Collection<{
     name: string;
     text: string;
 }>;
+/** 存储后端能力声明：调用方据此决定签名、加工、清理等入口的显隐。 */
+export type StorageCapabilities = {
+    /** 能生成可长期访问的公开 URL（公共桶 / 本地文件路由）。 */
+    publicUrl?: boolean;
+    /** 能生成限时签名 URL（私有桶）。 */
+    signedUrl?: boolean;
+    /** 取回时可做图片缩放 / 视频截帧等在线加工。 */
+    transform?: boolean;
+    /** 单对象字节上限；未声明表示不限制。 */
+    maxObjectSize?: number;
+    /** 可枚举对象，用作用量统计与清理。 */
+    listable?: boolean;
+    /** 数据落在持久存储（服务端对象存储）而非易失的浏览器缓存。 */
+    persistent?: boolean;
+};
+export type StoragePutOptions = {
+    contentType?: string;
+};
+/** 对象元信息；`id` 为适配器内部键。 */
+export type StorageEntry = {
+    id: string;
+    size: number;
+    updatedAt?: number;
+};
 export type StorageAdapter = {
-    put(id: string, file: Blob): Promise<void>;
+    put(id: string, file: Blob, options?: StoragePutOptions): Promise<void>;
     get(id: string): Promise<Blob>;
+    /** 删除对象；对不存在的对象应视为成功。 */
+    delete?(id: string): Promise<void>;
+    /** 读取对象元信息；不存在返回 null。 */
+    head?(id: string): Promise<StorageEntry | null>;
+    /** 枚举对象，用于统计总占用与清理。 */
+    list?(prefix?: string): Promise<StorageEntry[]>;
+    /** 生成可直接使用的访问 URL；本地后端可返回读取路径。 */
+    url?(id: string): Promise<string>;
+    capabilities?: StorageCapabilities;
 };
 export type Parameter = {
     type: "string" | "number" | "integer" | "boolean";
@@ -674,6 +707,7 @@ export { CanvasEditor, CanvasLibrary, TakeFlowProvider };
 export { CanvasPortal, useTakeFlow, type TakeFlowConfig, type BrandConfig, type NodeExtension, type Theme, } from "./runtime.js";
 export * from "./core.js";
 export * from "./adapters.js";
+export * from "./storage.js";
 export declare function TakeFlow(props?: EditorPropsPartial): import("react").JSX.Element;
 type EditorPropsPartial = Partial<Omit<EditorProps, "instance">> & {
     onOpenProject?: (id: string) => void;
@@ -934,6 +968,86 @@ export declare function ProjectGrid<T>({ rows, create, loading, render, classNam
     className: string;
 }): import("react").JSX.Element;
 export {};
+
+// storage.d.ts
+/**
+ * S3 兼容对象存储适配器：自写 AWS Signature V4，不引入 aws-sdk。
+ *
+ * 一套适配器覆盖 AWS S3、阿里云 OSS、Cloudflare R2、MinIO、腾讯 COS、Backblaze B2
+ * 等所有说 S3 协议的后端，避免绑定单一厂商。依赖浏览器 / Node 的 WebCrypto。
+ *
+ * 本文件是纯函数 + 纯实现，不引用任何应用侧模块，宿主接入方可直接复用。
+ */
+import type { StorageAdapter } from "./contracts.js";
+/** S3 兼容存储的连接参数。密钥留存在宿主侧，不写入文档。 */
+export type S3StorageConfig = {
+    /** 服务地址，例如 https://s3.us-east-1.amazonaws.com 或 https://<account>.r2.cloudflarestorage.com。 */
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    /** STS 临时凭证会带上，普通长期密钥留空。 */
+    sessionToken?: string;
+    /** true 走 path-style（MinIO、自建网关），false 走 virtual-hosted（S3、R2）。 */
+    forcePathStyle?: boolean;
+    /** 公共读取前缀（自定义域名 / CDN）。私有桶留空，读取时改用签名 URL。 */
+    publicBaseUrl?: string;
+    /** 对象键前缀，便于同一桶里做隔离。 */
+    prefix?: string;
+    /** 签名服务名；默认按 endpoint 推断：阿里云 OSS 用 oss，其余用 s3。 */
+    service?: string;
+    /** 覆盖 fetch，便于测试注入。 */
+    fetch?: typeof fetch;
+    /** 覆盖时间源，便于测试签名的确定性。 */
+    now?: () => Date;
+};
+/** AWS 规范的 URI 编码：只放行 unreserved，其余按 UTF-8 逐字节 %XX。 */
+export declare function awsUriEncode(value: string, encodeSlash?: boolean): string;
+export type AwsV4SignInput = {
+    method: string;
+    /** 已编码的路径，例如 `/bucket/key.txt`。 */
+    canonicalUri: string;
+    /** 已编码并排序的查询串，不含前导 `?`。 */
+    canonicalQuery?: string;
+    headers: Record<string, string>;
+    payloadHash: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    region: string;
+    service: string;
+    amzDate: string;
+};
+export type AwsV4Signature = {
+    authorization: string;
+    signedHeaders: string;
+    signature: string;
+};
+/**
+ * 计算 ==AWS4-HMAC-SHA256== 请求签名（header 授权）。
+ * 抽出为纯函数，方便用 AWS 官方向量做单元测试。
+ */
+export declare function signAwsV4(input: AwsV4SignInput): Promise<AwsV4Signature>;
+/** 公共读取地址；未配置 publicBaseUrl 时回退到命令式对象地址。 */
+export declare function s3ObjectUrl(config: S3StorageConfig, key: string): string;
+/**
+ * 生成预签名 URL（query 授权），用于前端直传 / 私有对象读取。
+ * `key` 为完整对象键，不叠加 config.prefix。
+ */
+export declare function presignS3Url(config: S3StorageConfig, options: {
+    method: string;
+    key: string;
+    expiresIn?: number;
+    query?: Array<[string, string]>;
+}): Promise<string>;
+/**
+ * 创建 S3 兼容存储适配器。
+ *
+ * 注意：浏览器直连对象存储需要在桶上配置 CORS（允许 PUT/GET/HEAD/DELETE 与对应头）。
+ */
+export declare function createS3StorageAdapter(config: S3StorageConfig): StorageAdapter;
+/** Resolve host storage on first use. Only the required read/write operations are exposed. */
+export declare function createLazyStorage(load: () => Promise<StorageAdapter>): StorageAdapter;
 
 // styles.d.ts
 declare const styles: string;

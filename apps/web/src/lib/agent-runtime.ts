@@ -49,6 +49,7 @@ import {
   clampVideoParams,
   DEFAULT_VIDEO_PARAMS,
   displayVideoModelName,
+  rulesFor,
   specForVideoModel,
   type VideoGenParams,
   type VideoRatio,
@@ -185,11 +186,10 @@ function resumeModelMessages(value: unknown): ModelMessage[] {
   return value.filter(isModelMessage);
 }
 
-function videoParamsDurationLabel(params: VideoGenParams) {
-  const allowed = specForVideoModel(params.model).durations;
-  const min = allowed[0];
-  const max = allowed[allowed.length - 1];
-  return `${min}–${max} 秒，默认 ${params.duration} 秒`;
+function durationChoices(allowed: number[]) {
+  if (allowed.length === 1) return "固定 " + allowed[0] + " 秒";
+  const min = allowed[0], max = allowed[allowed.length-1];
+  return (max-min+1 === allowed.length ? min + "–" + max : allowed.join("、")) + " 秒";
 }
 
 function generateImageInput(value: unknown) {
@@ -218,7 +218,9 @@ export async function runTakeFlowAgent(
   const videos: string[] = [];
   const refs = latestImageAttachments(context.messages);
   const hasReferenceImages = refs.some((item) => item.kind === "image");
+  const limits = input.videoTarget?.videoLimits;
   const videoParams = clampVideoParams(input.videoParams || DEFAULT_VIDEO_PARAMS, {
+    limits,
     hasImages: hasReferenceImages,
   });
   const imageTarget = input.imageTarget?.apiKey?.trim() ? input.imageTarget : null;
@@ -306,7 +308,7 @@ export async function runTakeFlowAgent(
       "同一提示词要多张近似变体时，才提高 count（1～4）。",
       "generate_image 执行前会先让用户一次确认全部画面。用户取消或未批准时，不要再调用它，用简体中文说明即可。",
       "工具返回结果后，用简体中文总结给用户。不要假装已经生成；只有对应工具成功才说生成完成。",
-      `需要成片时调用 generate_video。当前视频设置：${displayVideoModelName(videoParams.model)}，${videoParams.ratio}，${videoParams.resolution}。允许时长 ${videoParamsDurationLabel(videoParams)}。不要改模型，也不要编造模型 ID。`,
+      `需要成片时调用 generate_video。当前视频设置：${displayVideoModelName(videoParams.model)}，${videoParams.ratio}，${videoParams.resolution}。允许时长 ${durationChoices(rulesFor(specForVideoModel(videoParams.model,videoParams.channel,limits),videoParams.resolution).durations) + "，默认 " + videoParams.duration + " 秒"}。不要改模型，也不要编造模型 ID。`,
       "对话里已经有分镜、每条有预设时长时，必须在同一次回复里并行调用多次 generate_video，每次只传该镜头自己的提示词和 duration。时间段的时长 = 结束秒 − 开始秒，例如 1s-6s 是 5 秒，12s-15s 是 3 秒；分镜若直接写了「6秒」就用 6。算出的秒数必须落在允许时长里：小于最短用最短，大于最长用最长。没有分镜时长时才用当前设置的默认秒数。一次最多 8 条。",
       "generate_video 执行前会先让用户确认每条的提示词和时长。用户取消或未批准时，不要再调用。MiniMax H3 文生只有 768P / 1080P。",
       `当前对话模型：${label || displayChatModelName(modelId)}。`,
@@ -444,10 +446,8 @@ export async function runTakeFlowAgent(
       }),
       generate_video: tool({
         description: ({ context }) => {
-          const spec = specForVideoModel(context.videoParams.model);
-          const min = spec.durations[0];
-          const max = spec.durations[spec.durations.length - 1];
-          return `用 ${spec.name} 生成一条视频。${context.videoParams.resolution}，${context.videoParams.ratio}。duration 填这一条分镜的秒数，允许 ${min}–${max} 的整数；时间段用结束减开始后再收进这个范围。不传则用 ${context.videoParams.duration} 秒。不要挑选其他模型。`;
+          const spec = specForVideoModel(context.videoParams.model,context.videoParams.channel,context.target?.videoLimits);
+          return `用 ${spec.name} 生成一条视频。${context.videoParams.resolution}，${context.videoParams.ratio}。duration 填这一条分镜的秒数，可选时长为 ${durationChoices(rulesFor(spec,context.videoParams.resolution).durations)}；时间段用结束减开始后再收进这个范围。不传则用 ${context.videoParams.duration} 秒。不要挑选其他模型。`;
         },
         inputSchema: z.object({
           prompt: z.string().describe("这一条分镜的视频提示词，写清镜头、主体和运动"),
@@ -455,7 +455,7 @@ export async function runTakeFlowAgent(
             .number()
             .int()
             .min(1)
-            .max(60)
+            .max(600)
             .optional()
             .describe("这一条分镜的时长秒数。时间段用结束秒减开始秒，再收进当前工具允许的秒数"),
         }),
@@ -486,7 +486,7 @@ export async function runTakeFlowAgent(
               duration: duration ?? context.videoParams.duration,
               mode: context.videoParams.mode as VideoGenParams["mode"],
             },
-            { hasImages: hasReferenceImages },
+            { hasImages: hasReferenceImages, limits:target.videoLimits },
           );
           const started = await startVideo(target, prompt, params, videoImageSources(refs), context.origin, input.abortSignal);
           if (!started.ok || !started.taskId) {
@@ -685,7 +685,7 @@ export async function runTakeFlowAgent(
         toolCall && "input" in toolCall ? toolCall.input : pendingCalls.get(toolCallId),
       );
       const remembered = pendingCalls.get(toolCallId);
-      const allowedDurations = specForVideoModel(videoParams.model).durations;
+      const allowedDurations = rulesFor(specForVideoModel(videoParams.model,videoParams.channel,limits),videoParams.resolution).durations;
       const jobDuration =
         callName === "generate_video"
           ? clampVideoDuration(
@@ -711,6 +711,7 @@ export async function runTakeFlowAgent(
         count: parsed.count || remembered?.count,
         jobs: pendingJobs,
         model: videoJob ? videoParams.model : imageModel,
+        videoChannel: videoJob ? videoParams.channel : undefined,
         modelName: videoJob ? displayVideoModelName(videoParams.model) : imageModelName,
         ratio: videoJob ? videoParams.ratio : imageParams.ratio,
         resolution: videoJob ? videoParams.resolution : imageParams.resolution,
@@ -796,6 +797,7 @@ export async function runTakeFlowAgent(
       jobs: resumeJobs,
       toolName: mcpJob ? "mcp" : videoJob ? "generate_video" : "generate_image",
       model: mcpJob ? "" : videoJob ? videoParams.model : imageModel,
+      videoChannel: videoJob ? videoParams.channel : undefined,
       modelName: mcpJob ? "MCP" : videoJob ? displayVideoModelName(videoParams.model) : imageModelName,
       ratio: mcpJob ? "" : videoJob ? videoParams.ratio : imageParams.ratio,
       resolution: mcpJob ? "" : videoJob ? videoParams.resolution : imageParams.resolution,

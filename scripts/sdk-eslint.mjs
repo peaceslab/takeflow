@@ -4,5 +4,5 @@ const require = createRequire(
 );
 export default [
   ...require("eslint-config-next/typescript"),
-  { files: ["packages/react/src/**/*.ts", "packages/react/src/**/*.tsx"] },
+  { files: ["packages/models/src/**/*.ts", "packages/react/src/**/*.ts", "packages/react/src/**/*.tsx"] },
 ];

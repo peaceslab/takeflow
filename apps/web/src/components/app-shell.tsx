@@ -7,6 +7,7 @@ import { hydrateChannelSettings } from "@/lib/settings-store";
 import { hydrateToolSettings } from "@/lib/tool-settings";
 import { hydrateUserSkills } from "@/lib/user-skills";
 import { hydrateMcpServers } from "@/lib/mcp-servers";
+import { hydrateStorageSettings } from "@/lib/storage-settings";
 import { WorkspaceProvider } from "@/lib/workspace-context";
 import { CrescentSpinner } from "./crescent-spinner";
 
@@ -15,7 +16,13 @@ export function AppShell() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([hydrateChannelSettings(), hydrateToolSettings(), hydrateUserSkills(), hydrateMcpServers()])
+    Promise.all([
+      hydrateChannelSettings(),
+      hydrateToolSettings(),
+      hydrateUserSkills(),
+      hydrateMcpServers(),
+      hydrateStorageSettings(),
+    ])
       .catch((error) => console.error("Failed to load settings from IndexedDB", error))
       .finally(() => {
         if (!cancelled) setSettingsLoaded(true);

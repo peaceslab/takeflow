@@ -1,3 +1,5 @@
+import { historyOf, type VideoRevision } from "./video-policy";
+import { cleanLimits, resolveVideoSpec, type VideoLimits } from "./video-limits";
 import { MEDIA_PROTOCOLS, type AudioProtocolId, type ImageProtocolId, type VideoProtocolId } from "@/providers/protocols";
 import { CHANNELS, CLOUD_CHANNEL_IDS, channelPresets, isCloudChannel } from "./channels";
 import { COMFYUI_API_KEY } from "./comfyui";
@@ -10,6 +12,10 @@ export type ModelProtocol = "openai-chat" | AudioProtocolId | ImageProtocolId | 
 export type ModelSource = "preset" | "fetched" | "manual";
 
 export type CatalogModel = {
+  videoHistory?: VideoRevision[];
+  videoUpdatedAt?: number;
+  videoLimits?: VideoLimits;
+  videoCatalog?: VideoLimits;
   id: string;
   name: string;
   capability: ModelCapability;
@@ -146,6 +152,10 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
   return {
     id,
     name: name || id,
+    videoHistory:historyOf(rec.videoHistory),
+    videoUpdatedAt:Number.isFinite(rec.videoUpdatedAt)?rec.videoUpdatedAt:undefined,
+    videoLimits: cleanLimits(rec.videoLimits),
+    videoCatalog: cleanLimits(rec.videoCatalog),
     capability,
     protocol,
     protocolPinned: protocolPinned || undefined,
@@ -187,7 +197,7 @@ export function normalizeCatalog(
 
 export function mergeFetchedModels(
   existing: CatalogModel[],
-  fetched: Array<{ id: string; type?: string }>,
+  fetched: import("./custom-channels").FetchedChannelModel[],
   channelId: string,
 ) {
   const fetchedIds = new Set(fetched.map((item) => item.id));
@@ -224,7 +234,14 @@ export function mergeFetchedModels(
     });
     added += 1;
   }
-  return { models: kept, added };
+  const byId = new Map(fetched.map(item=>[item.id,item]));
+  return { models: kept.map(model=>{
+    const info=byId.get(model.id);
+    if (!info) return model;
+    return {...model,
+      name:model.source==="fetched" && info.name ? info.name : model.name,
+      videoCatalog:info.videoCatalog ?? model.videoCatalog};
+  }), added };
 }
 
 export function upsertManualModel(existing: CatalogModel[], id: string, name: string, channelId: string) {
@@ -367,6 +384,8 @@ export function findCatalogModel(settings: ChannelSettingsState, channelId: stri
 }
 
 export type ModelTarget = {
+  videoModelId?: string;
+  videoLimits?: VideoLimits;
   channelId: string;
   channelName: string;
   protocol: ModelProtocol;
@@ -404,6 +423,13 @@ export function resolveModelTarget(
     target: {
       channelId: channel.id,
       channelName: channel.name,
+      ...(capability === "video" ? {
+        videoLimits: resolveVideoSpec({
+          id: model.id, title: model.name, protocol: model.protocol, channel: channel.id,
+          catalog: model.videoCatalog, overrides: model.videoLimits,
+        }).limits,
+        videoModelId: model.id,
+      } : {}),
       // 未分类模型还没有确定协议，按当前节点用途现算一个默认协议。
       protocol: model.capability === "unknown" ? defaultProtocol(channel.id, capability, model.id) : model.protocol,
       baseUrl: channel.baseUrl,

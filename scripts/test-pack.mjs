@@ -53,7 +53,7 @@ try {
   );
   writeFileSync(
     join(cwd, "consumer.tsx"),
-    'import { TakeFlow, type TakeFlowConfig, createLocalAdapters } from "@takeflow/react";const config: TakeFlowConfig = {adapters:createLocalAdapters()}; export default function App(){return <TakeFlow config={config}/>}',
+    'import { TakeFlow, type TakeFlowConfig, createLocalAdapters } from "@takeflow/react";import {createLazyStorage} from "@takeflow/react/storage"; const legacy=createLocalAdapters("u","w"); const storage=createLazyStorage(async()=>legacy.storage!); const config: TakeFlowConfig = {adapters:createLocalAdapters("u","w",storage)}; export default function App(){return <TakeFlow config={config}/>}',
   );
   execFileSync(
     process.execPath,

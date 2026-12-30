@@ -3,10 +3,13 @@
  */
 
 import { $post } from "./fetch";
+import { browserFlowStore } from "../idb/browser-flow-store";
+import { currentStorage, readableS3Url, s3UploadTicket } from "./storage-backend";
 import { notice } from "@canvas/lib/i18n/notices";
 
 /**
- * 获取 OSS 预签名上传 URL（用于前端直传）
+ * 获取上传地址（用于前端直传）。
+ * 配了 S3 兼容后端时返回对象存储的预签名 PUT 地址，否则回落到本地文件路由。
  */
 export async function getOssUploadUrl(
   fileName: string,
@@ -18,6 +21,12 @@ export async function getOssUploadUrl(
   filePath: string;
   publicUrl: string;
 }> {
+  const settings = await currentStorage();
+  const ticket = await s3UploadTicket(fileName, contentType, settings);
+  if (ticket && !settings.s3.publicBaseUrl) {
+    ticket.publicUrl = await browserFlowStore.storePrivatePointer(fileName, contentType, ticket.publicUrl);
+  }
+  if (ticket) return ticket;
   return $post("/local-files/reserve", {
     fileName,
     contentType,
@@ -70,9 +79,9 @@ export async function downloadFile(
   return response.blob();
 }
 
-/** 本地版没有私有存储，地址本身就能访问。 */
+/** 本地版没有私有存储，地址本身就能访问；私有 S3 桶现签 GET。 */
 export async function getOssSignedUrl(filePath: string): Promise<string> {
-  return filePath;
+  return (await readableS3Url(filePath)) ?? filePath;
 }
 
 /**
@@ -285,10 +294,7 @@ export async function getOssModelUploadUrl(
   filePath: string;
   publicUrl: string;
 }> {
-  return $post("/oss/presigned-url/model", {
-    fileName,
-    contentType,
-  });
+  return getOssUploadUrl(fileName, contentType);
 }
 
 /**

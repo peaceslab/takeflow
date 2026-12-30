@@ -23,6 +23,22 @@ else
     read(file),
     "Public types changed. Review the API diff and migration guide before updating.",
   );
+const modelsPkg = JSON.parse(read("packages/models/package.json"));
+const modelsDist = "packages/models/dist/";
+const modelsApi = [
+  JSON.stringify(modelsPkg.exports),
+  ...["index", "family", "limits", "resolve", "capabilities"].map(
+    (name) => "// " + name + "\n" + read(modelsDist + name + ".d.ts"),
+  ),
+].join("\n");
+if (process.argv.includes("--update"))
+  writeFileSync("tests/models.api.txt", modelsApi);
+else
+  assert.equal(
+    modelsApi,
+    read("tests/models.api.txt"),
+    "Review models API changes before updating the snapshot",
+  );
 const spec = require("yaml").parse(read("docs/openapi/takeflow-host.yaml"));
 assert.equal(spec.openapi, "3.1.0");
 for (const path of [

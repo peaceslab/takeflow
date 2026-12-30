@@ -21,6 +21,7 @@ export type AgentApproval = {
   jobs: AgentApprovalJob[];
   model: string;
   modelName: string;
+  videoChannel?: string;
   ratio: string;
   resolution: string;
   quality?: string;
@@ -94,6 +95,7 @@ export function normalizeApproval(value: unknown): AgentApproval | undefined {
     count: first.count,
     jobs,
     model: typeof nested.model === "string" ? nested.model : "",
+    videoChannel: typeof nested.videoChannel === "string" ? nested.videoChannel : undefined,
     modelName: typeof nested.modelName === "string" ? nested.modelName : "",
     ratio: typeof nested.ratio === "string" ? nested.ratio : "",
     resolution: typeof nested.resolution === "string" ? nested.resolution : "",

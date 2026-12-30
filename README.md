@@ -26,7 +26,7 @@ TakeFlow 在本机运行。对话、画布、资产和渠道设置存在浏览�
 
 **v0.1.0-alpha.1 · 桌面预览版**。无需密钥即可打开示例，改写脚本、调整节点、上传素材。运行生成时需配置相应模型，渠道可能收费。
 
-[让 AI 帮你接入 TakeFlow](http://127.0.0.1:3000/integration) · [快速启动](docs/start.md) · [配置模型](docs/providers.md) · [常见问题](docs/faq.md) · [路线图](ROADMAP.md)
+**[让 AI 帮你接入 TakeFlow](http://127.0.0.1:3000/integration)** · [离线集成指南](docs/integration/AI-INTEGRATION.md) · [私有素材接入](docs/integration/storage.md) · [独立视频规格引擎](docs/integration/video-specs.md) · [快速启动](docs/start.md) · [配置模型](docs/providers.md) · [常见问题](docs/faq.md) · [路线图](ROADMAP.md)
 
 ![TakeFlow 从示例到画布操作演示](docs/screenshots/tour.gif)
 

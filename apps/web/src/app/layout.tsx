@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { StorageNotice } from "@/components/storage-notice";
 
 export const metadata: Metadata = {
   title: "TakeFlow",
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="h-full overflow-hidden bg-black text-zinc-100">
         {children}
+        <StorageNotice />
       </body>
     </html>
   );

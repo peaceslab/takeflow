@@ -14,6 +14,7 @@ export {
 } from "./runtime.js";
 export * from "./core.js";
 export * from "./adapters.js";
+export * from "./storage.js";
 export function TakeFlow(props: EditorPropsPartial = {}) {
   const inherited = useContext(Context);
   return <Workspace key={scope(props.config ?? inherited)} {...props} />;

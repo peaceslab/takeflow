@@ -89,6 +89,9 @@ importers:
       '@radix-ui/react-tooltip':
         specifier: 1.2.8
         version: 1.2.8(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@takeflow/models':
+        specifier: workspace:*
+        version: link:../../packages/models
       '@takeflow/react':
         specifier: workspace:*
         version: link:../../packages/react
@@ -286,12 +289,21 @@ importers:
         specifier: workspace:*
         version: link:../../packages/react
 
+  packages/models:
+    devDependencies:
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
   packages/react:
     dependencies:
       '@xyflow/react':
         specifier: 12.10.0
         version: 12.10.0(@types/react@19.3.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
     devDependencies:
+      '@takeflow/models':
+        specifier: workspace:*
+        version: link:../models
       '@types/react':
         specifier: ^19
         version: 19.3.0

@@ -1,0 +1,21 @@
+{
+  "name": "@takeflow/models",
+  "version": "0.1.0-alpha.1",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./capabilities": "./dist/capabilities.js"
+  },
+  "scripts": {
+    "build": "tsc && node -e \"require('fs').copyFileSync('../../LICENSE','LICENSE')\""
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

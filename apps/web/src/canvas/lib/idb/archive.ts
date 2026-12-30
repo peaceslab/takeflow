@@ -1,3 +1,4 @@
+import { readPrivateObject } from "../api/storage-backend";
 import { z } from "zod";
 import { openDb, type FlowSnapshot } from "./browser-flow-store";
 
@@ -41,14 +42,16 @@ export async function exportCanvasLibrary() {
   const references = JSON.stringify([{ ...library, files: [] }, snippets]);
   const tokens = new Set(references.match(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/gi) ?? []);
   library.files = library.files.filter(file => tokens.has(String(file.token)));
-  const files = new Map(keys.map((key, i) => [key, values[i] as Blob]));
+  const files = new Map(keys.map((key, i) => [key, values[i] as Blob | { s3Url: string }]));
   const parts: Blob[] = [];
-  const media = library.files.map(({ token }) => {
-    const blob = files.get(String(token));
+  const media = [];
+  for (const { token } of library.files) {
+    const entry = files.get(String(token));
+    const blob = entry && "s3Url" in entry ? await (await readPrivateObject(entry.s3Url)).blob() : entry;
     if (!blob) throw new Error("本机媒体文件缺失，请等待上传完成后再备份");
     parts.push(blob);
-    return { token, size: blob.size, type: blob.type };
-  });
+    media.push({ token, size: blob.size, type: blob.type });
+  }
   const data = manifest.parse({ format: "takeflow/1", snapshot: library, snippets, media });
   const bytes = new TextEncoder().encode(JSON.stringify(data));
   if (bytes.length > maxHeader) throw new Error("项目描述超过 64 MB，暂时无法导出");

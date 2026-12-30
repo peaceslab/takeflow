@@ -1,3 +1,4 @@
+import { cleanLimits } from "./video-limits";
 import { normalizeCatalog, type CatalogModel } from "./model-catalog";
 
 export type CustomChannel = {
@@ -67,7 +68,7 @@ function cleanName(value: unknown) {
 export { splitOpenAIBase } from "./upstream";
 
 /** /models 返回里可用来定用途的字段，取值不确定时留空，交给名字猜测。 */
-export type FetchedChannelModel = { id: string; type?: string };
+export type FetchedChannelModel = { id: string; type?: string; name?: string; videoCatalog?: import("./video-limits").VideoLimits };
 
 function readModelType(item: unknown): string | undefined {
   if (!item || typeof item !== "object") return undefined;
@@ -102,7 +103,10 @@ export function parseOpenAIModels(data: unknown): FetchedChannelModel[] {
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const type = readModelType(item);
-    models.push(type ? { id, type } : { id });
+    const row = item && typeof item === "object" ? item as Record<string,unknown> : {};
+    const title = [row.display_name, row.displayName, row.name, row.title].find((value): value is string => typeof value === "string" && !!value.trim());
+    const videoCatalog = cleanLimits({maxImages:row.max_reference_images,maxVideos:row.max_reference_videos,maxAudios:row.max_reference_audios,sound:row.supports_sound,byResolution:row.by_resolution,resolutions:row.supported_resolutions ?? row.resolutions, durations:row.supported_durations ?? row.durations, billing:row.billing_unit});
+    models.push({id,...(type ? {type} : {}),...(title ? {name:title.trim()} : {}),...(Object.keys(videoCatalog).length ? {videoCatalog} : {})});
   }
   return models.sort((a, b) => a.id.localeCompare(b.id));
 }

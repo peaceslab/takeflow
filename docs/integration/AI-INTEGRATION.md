@@ -4,6 +4,10 @@
 
 > 请阅读 TakeFlow 官方 AI 集成文档，将 TakeFlow 无限画布接入我的项目，复用我现有的渠道、模型、资产库和品牌设计，保持后续可独立升级。
 
+先查看接入页提供的 manifest.json，核对安装包版本与 SHA-256。按[存储接入示例](storage.md)选择本地、宿主文件服务或私有桶。
+
+独立集成视频模型能力时使用 [@takeflow/models](video-specs.md)。宿主在服务端加载可信配置并复核输入，用户端仅负责展示可选项。
+
 ## 实施顺序
 
 1. 先读宿主路由、登录态、租户、权限、渠道选择、任务查询和资产上传实现。检查 React 版本、锁文件和样式隔离要求。React 19 直接用组件。其他框架选 [Web Component](web-component.md) 或 [iframe](iframe.md)。

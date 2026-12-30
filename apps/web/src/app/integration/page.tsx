@@ -12,6 +12,9 @@ import {
 import { QuickConnect } from "./quick-connect";
 export const metadata = { title: "开发者接入 · TakeFlow" };
 const links = [
+  ["模型规格引擎","@takeflow/models · 独立安装包","/sdk/takeflow-models.tgz", PackageOpen],
+  ["模型能力接入","条件联动、来源与校验","/sdk/docs/integration/video-specs.md",BookOpen],
+  ["私有素材与存储", "读取、上传与权限", "/sdk/docs/integration/storage.md", Boxes],
   [
     "AI 集成指南",
     "AI-INTEGRATION.md",
@@ -85,7 +88,7 @@ export default function IntegrationPage() {
           ))}
         </div>
         <footer className="mt-8 flex flex-wrap gap-4 text-xs text-zinc-400">
-          <span>TakeFlow SDK · 本地预览版</span>
+          <span>TakeFlow SDK · Alpha 候选版</span>
           <a className="hover:text-white" href="/sdk/LICENSE">
             MIT 许可证
           </a>

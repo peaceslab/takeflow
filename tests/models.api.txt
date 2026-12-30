@@ -1,0 +1,232 @@
+{".":"./dist/index.js","./capabilities":"./dist/capabilities.js"}
+// index
+export * from "./limits.js";
+export * from "./family.js";
+export * from "./capabilities.js";
+export * from "./resolve.js";
+
+// family
+import type { VideoBilling } from "./limits.js";
+export declare const MINIMAX_H3_MODEL = "minimax-h3";
+export declare const SEEDANCE_20_MODEL = "seedance-2.0-guanfang";
+export declare const SEEDANCE_25_MODEL = "seedance-2.5-guanfang";
+export type VideoResolution = "768P" | "1080P" | "2K" | "4K" | "480p" | "720p" | "1080p";
+export type VideoRatio = "21:9" | "16:9" | "4:3" | "1:1" | "3:4" | "9:16" | "adaptive";
+export type VideoDuration = number;
+export type VideoModelSpec = {
+    billing?: VideoBilling;
+    id: string;
+    name: string;
+    resolutions: VideoResolution[];
+    textResolutions?: VideoResolution[];
+    ratios: VideoRatio[];
+    durations: number[];
+    defaultResolution: VideoResolution;
+    defaultRatio: VideoRatio;
+    defaultDuration: number;
+    note: string;
+};
+export declare const VIDEO_MODELS: VideoModelSpec[];
+/** 没有内置参数表的模型按通用范围提交，由渠道自己校验。 */
+export declare function genericVideoSpec(id: string): VideoModelSpec;
+
+// limits
+export type VideoBilling = "second" | "request" | "token";
+export type VideoRule = {
+    maxImages?: number;
+    maxVideos?: number;
+    maxAudios?: number;
+    sound?: boolean;
+    durations?: number[];
+};
+export type VideoLimits = VideoRule & {
+    byResolution?: Record<string, VideoRule>;
+    resolutions?: string[];
+    durations?: number[];
+    billing?: VideoBilling;
+    price?: {
+        unit: "request" | "second";
+        currency: "CNY" | "USD" | "credits";
+        micros: number;
+    };
+};
+export declare const billingLabels: {
+    second: string;
+    request: string;
+    token: string;
+};
+export declare const videoSizes: string[];
+export declare function cleanLimits(input: unknown): VideoLimits;
+export declare function referenceLimits(title: string): VideoRule;
+export declare function durationList(text: string): number[];
+export declare function inferLimits(title: string): VideoLimits;
+export declare function token75Limits(row: {
+    id: string;
+    description?: string;
+    second?: boolean;
+}): VideoLimits;
+/** Display-only estimate for simple, explicitly priced SKUs. Never used to settle charges. */
+export declare function estimateVideoCost(limits: VideoLimits, seconds: number, count?: number): string | undefined;
+
+// resolve
+import { type VideoModeInputCounts, type VideoCapabilityMode } from "./capabilities.js";
+import { type VideoLimits } from "./limits.js";
+import { type VideoResolution } from "./family.js";
+export type VideoContext = {
+    id: string;
+    channel?: string;
+    title?: string;
+    protocol?: string;
+    catalog?: VideoLimits;
+    overrides?: VideoLimits;
+};
+export type SpecSource = "family" | "title" | "snapshot" | "catalog" | "manual";
+export declare const sourceLabels: {
+    family: string;
+    title: string;
+    snapshot: string;
+    catalog: string;
+    manual: string;
+};
+export declare const confidence: {
+    family: string;
+    title: string;
+    snapshot: string;
+    catalog: string;
+    manual: string;
+};
+export declare function resolveVideoSpec(context: VideoContext): {
+    resolutions: VideoResolution[];
+    durations: number[];
+    billing: import("./limits.js").VideoBilling | undefined;
+    limits: VideoLimits;
+    sources: Record<string, SpecSource>;
+    profile: import("./capabilities.js").VideoCapabilityProfile;
+    note: string;
+    textResolutions: VideoResolution[] | undefined;
+    defaultResolution: VideoResolution;
+    defaultDuration: number;
+    id: string;
+    name: string;
+    ratios: import("./family.js").VideoRatio[];
+    defaultRatio: import("./family.js").VideoRatio;
+};
+export type ResolvedVideoSpec = ReturnType<typeof resolveVideoSpec>;
+export declare function durationLabel(list: number[]): string;
+export declare function rulesFor(spec: ResolvedVideoSpec, resolution?: string): {
+    durations: number[];
+    maxImages: number;
+    maxVideos: number;
+    maxAudios: number;
+    sound: boolean;
+};
+export declare function modesFor(spec: ResolvedVideoSpec, resolution?: string): VideoCapabilityMode[];
+export declare function allowedResolutions(spec: ResolvedVideoSpec, counts?: Partial<VideoModeInputCounts>): VideoResolution[];
+export type VideoSelection = Partial<VideoModeInputCounts> & {
+    resolution?: string;
+    duration?: number;
+    hasSound?: boolean;
+    mode?: string;
+};
+export declare function videoConstraintError(spec: ResolvedVideoSpec, input: VideoSelection): string | undefined;
+export declare function suggestVideoLimits(message: string): VideoLimits | undefined;
+
+// capabilities
+/**
+ * 视频生成能力表：输入槽位、模式与模型能力矩阵的唯一真相源。
+ *
+ * 画布、聊天参数栏、服务端视频路由和提交前校验都从这里派生，
+ * 避免「模式定义」「参考图上限」「音视频参考开关」散落在多处各写一份而漂移。
+ *
+ * 本文件是纯数据 + 纯函数，不引用任何应用侧模块，宿主接入方可以直接复用。
+ */
+export type VideoCapabilityModeValue = "text-to-video" | "image-to-video" | "multi-image-reference" | "video-to-video" | "video-edit" | "video-extend";
+export type VideoInputMediaKind = "image" | "video" | "audio";
+/** 素材角色词汇与画布 agent 的 video-request-builder 保持一致。 */
+export type VideoInputRole = "first_frame" | "last_frame" | "reference_image" | "reference_video" | "input_video" | "reference_audio";
+export type VideoInputSlot = {
+    id: string;
+    kind: VideoInputMediaKind;
+    role: VideoInputRole;
+    label: string;
+    min: number;
+    max: number;
+    /** 依赖的其它槽位：尾帧必须搭配首帧。 */
+    requires?: string[];
+};
+export type VideoCapabilityMode = {
+    value: VideoCapabilityModeValue;
+    label: string;
+    description?: string;
+    minImages?: number;
+    maxImages?: number;
+    minVideos?: number;
+    maxVideos?: number;
+    maxAudios?: number;
+    supportsFirstLastFrame?: boolean;
+    supportsVideoReference?: boolean;
+    supportsAudioReference?: boolean;
+    /** 该模式可以消费的输入槽位 id。UI 的显隐与提示都从这里派生。 */
+    slots: string[];
+    /** 同一模式内不能同时使用的槽位对。 */
+    mutex?: Array<[string, string]>;
+};
+export type VideoCapabilityProfile = {
+    model: string;
+    protocol?: string;
+    /** 参考图上限（含首尾帧）。 */
+    maxReferenceImages: number;
+    supportsSoundToggle: boolean;
+    slots: VideoInputSlot[];
+    modes: VideoCapabilityMode[];
+};
+/** 宿主可下发的能力覆盖，三级来源里最靠后的一级。 */
+export type VideoCapabilityOverride = Partial<Pick<VideoCapabilityProfile, "maxReferenceImages" | "supportsSoundToggle" | "slots" | "modes">>;
+/**
+ * 解析某个视频模型的能力矩阵。
+ * @param modelId 模型 id（渠道返回的原始 id）
+ * @param protocol 渠道协议，用于判定有声开关等协议级能力
+ * @param override 宿主下发的能力覆盖（设置页 / 服务端目录），优先级最高
+ */
+export declare function videoCapabilities(modelId?: string, protocol?: string, override?: VideoCapabilityOverride): VideoCapabilityProfile;
+/** 参考图上限的便捷读取，避免调用方每次解构整个 profile。 */
+export declare function videoMaxReferenceImages(modelId?: string, protocol?: string): number;
+/** 只关心图片模式的场景（聊天参数栏）：按参考图数量即可判定兼容。 */
+export declare function videoImageModes(modelId?: string, protocol?: string): Array<{
+    value: VideoCapabilityModeValue;
+    label: string;
+    minImages: number;
+    maxImages: number;
+}>;
+export declare function isVideoImageModeCompatible(mode: string, imageCount: number, modelId?: string, protocol?: string): boolean;
+/** 按参考图数量推断图片模式；参考视频 / 音频存在时由调用方另判。 */
+export declare function inferVideoImageMode(imageCount: number, modelId?: string, protocol?: string): VideoCapabilityModeValue;
+export type VideoModeInputCounts = {
+    imageCount: number;
+    videoCount: number;
+    audioCount: number;
+};
+/** 判定兼容所需的最小字段集：VideoCapabilityMode 与宿主下发的模式配置都能直接传入。 */
+export type VideoModeCompatibilityInput = {
+    value: VideoCapabilityModeValue;
+    minImages?: number;
+    maxImages?: number;
+    minVideos?: number;
+    maxVideos?: number;
+    maxAudios?: number;
+    supportsFirstLastFrame?: boolean;
+    supportsVideoReference?: boolean;
+    supportsAudioReference?: boolean;
+};
+/** 模式是否声明了某类输入槽位。UI 显隐与参考点选都从这里派生。 */
+export declare function videoModeHasInputKind(mode: Pick<VideoCapabilityMode, "slots"> | undefined, kind: VideoInputMediaKind): boolean;
+/**
+ * 当前素材数量能不能撑起这个模式。
+ * 图片走 fail-closed（模式没写范围就按 0 算）；音视频只有模式显式声明了能力才放行。
+ */
+export declare function isVideoCapabilityModeCompatible(mode: VideoModeCompatibilityInput, counts: VideoModeInputCounts): boolean;
+/**
+ * 在当前连线兼容的模式里做选择：先保住用户 / 上次习惯，再按素材给默认值。
+ * 两张图且没有视频、音频时默认首尾帧；有参考视频时默认参考生。
+ */
+export declare function pickCompatibleVideoCapabilityMode(modes: readonly VideoModeCompatibilityInput[], counts: VideoModeInputCounts, preferred?: string): VideoCapabilityModeValue | undefined;

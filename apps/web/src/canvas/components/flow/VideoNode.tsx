@@ -11,6 +11,8 @@ import {
   type NodeConfigChangeMeta,
 } from "@canvas/components/flow/NodeOperationPanel";
 import { NodeTitleBar, type NodeStatus } from "@canvas/components/flow/NodeTitleBar";
+import { parseSelection } from "@/lib/model-catalog";
+import { specForVideoModel, rulesFor, modesFor, videoConstraintError } from "@/lib/video-models";
 import { useProvidersByType } from "@canvas/hooks/api/useProviders";
 import { useCanvasGenerateVideo } from "@canvas/hooks/flow/useCanvasGenerateMutations";
 import { getOssAccessibleUrl } from "@canvas/lib/api/oss";
@@ -211,7 +213,7 @@ export const VideoNode = memo(function VideoNode({
   const seedanceDraftFinal = useMemo(() => readSeedanceDraftFinalData(data), [data]);
   /** 正片节点的模型、模式沿用样片，不参与按前置 / 付费门控的自动切换 */
   const isDraftFinalNode = seedanceDraftFinal != null;
-  const { providers } = useProvidersByType("video");
+  const { providers: availableProviders } = useProvidersByType("video");
 
   // 节点加载时懒迁移：补全老数据中缺少 duration 的视频条目
   useFillMissingVideoDurations(
@@ -253,6 +255,17 @@ export const VideoNode = memo(function VideoNode({
   const [localVideoResolution, setLocalVideoResolution] = useState(
     (data?.videoResolution as string) || "",
   );
+  const providers = useMemo(() => availableProviders.map(item=>{
+    if(item.id!==localProvider) return item;
+    const selected=parseSelection(item.id);
+    if(!selected) return item;
+    const spec=specForVideoModel(selected.modelId,selected.channelId);
+    const rule=rulesFor(spec,localVideoResolution);
+    return {...item, supportedVideoModes:modesFor(spec,localVideoResolution),
+      supportedVideoDurations:rule.durations.map(value=>({value,label:value+" 秒"})),
+      defaultVideoDuration:rule.durations.includes(spec.defaultDuration)?spec.defaultDuration:rule.durations[0],
+      supportsVideoSoundToggle:rule.sound};
+  }),[availableProviders,localProvider,localVideoResolution]);
   const [localVideoMode, setLocalVideoMode] = useState(
     (data?.videoMode as string) || "",
   );
@@ -467,7 +480,8 @@ export const VideoNode = memo(function VideoNode({
       return;
     }
 
-    // 若当前提供商全军覆没，才去全局寻找兼容的模式和提供商
+    // Never switch an explicitly chosen channel because a new reference is incompatible.
+    if (localProvider) return;
     const providerForSameMode = findProviderForMode(localVideoMode);
     if (providerForSameMode && providerForSameMode.id !== localProvider) {
       const key = `${connectedImageCount}|${connectedVideoCount}|${connectedAudioCount}|${localVideoMode}|${providerForSameMode.id}`;
@@ -1469,6 +1483,16 @@ export const VideoNode = memo(function VideoNode({
         audioNodeOrder: params?.predecessorAudioNodeIds,
       });
 
+      const selected = parseSelection(localProvider);
+      if(selected && !seedanceDraftFinal){
+        const spec = specForVideoModel(selected.modelId,selected.channelId);
+        const reason=videoConstraintError(spec,{
+          resolution:localVideoResolution||undefined,duration:localVideoDuration||undefined,
+          imageCount:images.length,videoCount:videos.length,audioCount:audios.length,
+          hasSound:localVideoHasSound,mode:localVideoMode||undefined,
+        });
+        if(reason){toast.error(reason);return {status:"skipped"}}
+      }
       let finalImages = images;
       let finalVideos = videos;
       let finalAudios = audios;

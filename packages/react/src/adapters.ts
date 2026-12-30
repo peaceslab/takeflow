@@ -6,6 +6,7 @@ import type {
   Collection,
   Subject,
   StorageAdapter,
+  StorageEntry,
 } from "./contracts.js";
 import { check, validId, TakeFlowError, validateProject } from "./document.js";
 export function createLocalAdapters(
@@ -67,6 +68,18 @@ export function createLocalAdapters(
       r.onsuccess = () => done(r.result);
     });
   }
+  function allKeys(prefix: string) {
+    return transaction<IDBValidKey[]>((s, done) => {
+      const r = s.getAllKeys(IDBKeyRange.bound(prefix, prefix + "\uffff"));
+      r.onsuccess = () => done(r.result);
+    });
+  }
+  function remove(key: string) {
+    return transaction<void>((s, done) => {
+      s.delete(key);
+      done();
+    });
+  }
   function commit(id: string, revision: number, doc?: Doc) {
     return transaction<number>((s, done, fail) => {
       const key = "project:" + id,
@@ -112,9 +125,28 @@ export function createLocalAdapters(
       },
     };
   }
-  const files = storage ?? {
-    put: (id: string, b: Blob) => put("file:" + id, b),
+  const files: StorageAdapter = storage ?? {
+    put: (id: string, blob: Blob, options) =>
+      put("file:" + id, options?.contentType ? new Blob([blob], { type: options.contentType }) : blob),
     get: (id: string) => get<Blob>("file:" + id),
+    async delete(id: string) {
+      await remove("file:" + id);
+    },
+    async head(id: string) {
+      const blob = await get<Blob>("file:" + id).catch(() => null);
+      return blob ? { id, size: blob.size } : null;
+    },
+    async list(prefix = "") {
+      const keys = await allKeys("file:" + prefix);
+      const entries = await Promise.all(
+        keys.map(async (key) => {
+          const blob = await get<Blob>(String(key)).catch(() => null);
+          return blob ? { id: String(key).slice("file:".length), size: blob.size } : null;
+        }),
+      );
+      return entries.filter((item): item is StorageEntry => item !== null);
+    },
+    capabilities: { publicUrl: true, signedUrl: false, listable: true, persistent: false },
   };
   const assets = collection<Asset>("asset:");
   return {

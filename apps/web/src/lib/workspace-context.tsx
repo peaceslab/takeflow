@@ -50,6 +50,7 @@ import {
   clampVideoParams,
   DEFAULT_VIDEO_PARAMS,
   displayVideoModelName,
+  rulesFor,
   specForVideoModel,
   type VideoDuration,
   type VideoGenParams,
@@ -1016,7 +1017,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const pendingJobs = approvalJobs(pending);
         const toolVideo = loadGenerateVideoParams();
         const modelId = pending.model || toolVideo.model;
-        const allowedDurations = specForVideoModel(modelId).durations;
+        const allowedDurations = rulesFor(specForVideoModel(modelId,message.videoChannel || toolVideo.channel),decision.resolution || pending.resolution || toolVideo.resolution).durations;
         const jobs = (decision.jobs?.length ? decision.jobs : pendingJobs).map((job) => ({
           ...job,
           prompt: job.prompt.trim(),

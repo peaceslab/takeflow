@@ -175,6 +175,10 @@ function Diagram() {
 const subscribe = () => () => {};
 export function QuickConnect() {
   const [index, set] = useState(0);
+  const [platform, setPlatform] = useState(true);
+  const [manager, setManager] = useState("pnpm");
+  const [preview, setPreview] = useState(false);
+  const [showPrompt, setShowPrompt] = useState(false);
   const origin = useSyncExternalStore(
     subscribe,
     () => window.location.origin,
@@ -186,11 +190,29 @@ export function QuickConnect() {
     mode.guide === "iframe"
       ? mode.code.replace("/embed", origin + "/embed")
       : mode.code;
-  const install = "pnpm add ./takeflow-react.tgz";
+  const install =
+    manager +
+    (manager === "npm" ? " install" : " add") +
+    " ./takeflow-react.tgz";
   const prompt = () => {
-    const base = window.location.origin;
+    const base = origin;
     return [
-      "请阅读 TakeFlow 官方 AI 集成文档，将 TakeFlow 无限画布接入我的项目，复用我现有的渠道、模型、资产库和品牌设计，保持后续可独立升级。",
+      platform
+        ? "请将 TakeFlow 无限画布接入我的项目，复用现有渠道、模型、资产库和品牌设计，保持独立升级。"
+        : "请在独立路由接入 TakeFlow，先用浏览器本地存储和模拟数据完成体验，保留后续接入业务服务的入口。",
+      "版本与校验清单 " +
+        base +
+        "/sdk/manifest.json。下载后核对 SHA-256，版本不匹配时停止安装。",
+      ...(platform
+        ? [
+            "宿主协议 " + base + "/sdk/docs/openapi/takeflow-host.yaml",
+            mode.guide === "iframe"
+              ? "按 iframe 指南校验双方来源、握手和授权，业务逻辑留在受信任的宿主服务。"
+              : mode.guide === "web-component"
+                ? "按 Web Component 指南设置属性、事件与适配器，检查重复挂载和销毁。"
+                : "使用 strictHost 与已鉴权的 projects、models、generation、assets 适配器。按用户和工作区隔离，缺少接口时明确列出，不静默回退本地。",
+          ]
+        : []),
       "接入方式为 " +
         mode.label +
         "。先检查现有项目的框架版本、路由、登录态、工作区与权限，再直接实现并运行测试。",
@@ -206,7 +228,7 @@ export function QuickConnect() {
             "/sdk/takeflow-react.tgz 下载到项目，再运行 " +
             install +
             "。要求 React 和 React DOM 19。",
-      "若无法访问本机地址，请使用我提供的 llms-full.txt 和对应文件。仅使用公开接口，不复制内部源码。不要暴露密钥，不要调用真实付费模型。验证项目保存重开、返回导航和任务刷新恢复。",
+      "若无法访问本机地址，请使用我提供的 llms-full.txt 和对应文件。仅使用公开接口，不复制内部源码。不要暴露密钥，不要调用真实付费模型。验证项目保存重开、返回导航和任务刷新恢复。交付改动文件、测试结果、未接通能力与升级回滚步骤。",
     ].join("\n");
   };
   return (
@@ -230,8 +252,45 @@ export function QuickConnect() {
             选择下方接入方式，把指令交给 Codex、Claude Code 或
             Cursor。让助手复用你的渠道、模型、资产库和品牌设计。
           </p>
-          <div className="mt-6 flex flex-wrap items-center gap-4">
-            <Copy key={index} value={prompt} primary />
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {["复用现有平台", "本地快速体验"].map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={platform === (i === 0)}
+                onClick={() => setPlatform(i === 0)}
+                className="cursor-pointer rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300 aria-pressed:border-blue-400 aria-pressed:bg-blue-400/15 aria-pressed:text-blue-100"
+              >
+                {label}
+              </button>
+            ))}
+            {index < 2 && (
+              <select
+                aria-label="包管理器"
+                value={manager}
+                onChange={(e) => setManager(e.target.value)}
+                className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm"
+              >
+                {["pnpm", "npm", "yarn", "bun"].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="mt-5 flex flex-wrap items-center gap-4">
+            <Copy
+              key={[index, platform, manager].join("-")}
+              value={prompt}
+              primary
+            />
+            <button
+              type="button"
+              aria-expanded={showPrompt}
+              className="cursor-pointer text-sm text-blue-200"
+              onClick={() => setShowPrompt(!showPrompt)}
+            >
+              {showPrompt ? "收起指令" : "预览指令"}
+            </button>
             <a
               className="inline-flex items-center gap-2 text-sm text-blue-200 hover:text-white"
               href="/sdk/llms-full.txt"
@@ -241,6 +300,23 @@ export function QuickConnect() {
               下载离线资料
             </a>
           </div>
+          {showPrompt && (
+            <div className="mt-4 rounded-lg bg-black/30 p-4">
+              <p className="whitespace-pre-wrap break-all text-sm leading-6 text-slate-200">
+                {prompt()}
+              </p>
+              <a
+                href={
+                  "data:text/plain;charset=utf-8," +
+                  encodeURIComponent(prompt())
+                }
+                download="takeflow-task.md"
+                className="mt-3 inline-block text-sm text-blue-300"
+              >
+                下载当前任务文件
+              </a>
+            </div>
+          )}
           <p className="mt-3 text-xs leading-5 text-slate-400">
             当前指令适用于 {mode.label}
             。云端助手无法访问本机时，请附上离线资料及所需文件。
@@ -334,6 +410,36 @@ export function QuickConnect() {
             </pre>
           </div>
         </div>
+      </section>
+      <section className="mt-8 border-t border-white/10 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            className="cursor-pointer rounded-lg bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/15"
+            aria-expanded={preview}
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? "关闭画布体验" : "试用嵌入式画布"}
+          </button>
+          <a
+            className="text-sm text-blue-300"
+            href="/sdk/demo.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            独立 Web Component 示例 ↗
+          </a>
+          <a href="/sdk/manifest.json" className="text-sm text-blue-300">
+            版本与 SHA-256 校验清单 ↗
+          </a>
+        </div>
+        {preview && (
+          <iframe
+            title="嵌入式画布体验"
+            src="/embed"
+            className="mt-4 h-[65vh] min-h-96 w-full rounded-xl border border-white/10"
+          />
+        )}
       </section>
     </>
   );

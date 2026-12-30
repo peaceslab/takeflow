@@ -1,5 +1,9 @@
 "use client";
 
+import { VideoPolicyManager } from "./video-policy-manager";
+import { reviseVideo } from "@/lib/video-policy";
+import { cleanLimits, type VideoLimits } from "@/lib/video-limits";
+import { VideoLimitsEditor } from "./video-limits-editor";
 import { useMemo, useState } from "react";
 import {
   MODEL_CAPABILITIES,
@@ -95,7 +99,7 @@ export function ModelCatalogEditor({
       const result = (await response.json()) as {
         ok: boolean;
         error?: string;
-        models?: Array<{ id: string; type?: string }>;
+        models?: import("@/lib/custom-channels").FetchedChannelModel[];
       };
       if (!result.ok) {
         setFeedback({ ok: false, text: result.error || "拉取失败" });
@@ -103,13 +107,33 @@ export function ModelCatalogEditor({
       }
       const fetched = result.models || [];
       const merged = mergeFetchedModels(models, fetched, channelId);
-      onChange(merged.models);
+      let sync = "";
+      if (channelId === "token75") {
+        const catalog: Record<string, VideoLimits> | null = await fetch("/api/token75/video-limits")
+          .then(r=>r.ok ? r.json() : null).catch(()=>null);
+        if (catalog) {
+          let matched=0;
+          for (const model of merged.models) {
+            if (!Object.hasOwn(catalog,model.id)) continue;
+            model.videoCatalog=cleanLimits(catalog[model.id]);
+            matched++;
+          }
+          sync = ` 已同步 ${matched} 个视频模型的规格。`;
+        } else sync = " 规格同步失败，继续使用已保存或内置的规格。";
+      }
+      const before=new Map(models.map(model=>[model.id,model]));
+      const metadata=new Map(fetched.map(model=>[model.id,model.videoCatalog]));
+      onChange(merged.models.map(item=>{
+        const prior=before.get(item.id);
+        const next={...item.videoCatalog,...metadata.get(item.id)};
+        return reviseVideo({...item,videoCatalog:prior?.videoCatalog},undefined,next);
+      }));
       setFeedback({
         ok: true,
         text:
           fetched.length === 0
             ? "连接成功，但渠道没有返回模型列表，请手动添加模型 ID。"
-            : `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个（默认未启用）` : ""}。`,
+            : `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个（默认未启用）` : ""}。` + sync,
       });
     } catch {
       setFeedback({ ok: false, text: "无法请求本地代理" });
@@ -194,6 +218,7 @@ export function ModelCatalogEditor({
         </div>
       ) : null}
 
+      <VideoPolicyManager channelId={channelId} models={models} onChange={onChange}/>
       <div className="px-2 pb-2 pt-3">
         {models.length === 0 ? (
           <EmptyHint
@@ -214,6 +239,8 @@ export function ModelCatalogEditor({
                   <ModelRow
                     key={model.id}
                     model={model}
+                    channelId={channelId}
+                    onLimits={(limits,catalog) => updateModel(model.id,item=>reviseVideo(item,limits,catalog))}
                     onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                     onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
                     onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
@@ -229,6 +256,8 @@ export function ModelCatalogEditor({
                   <ModelRow
                     key={model.id}
                     model={model}
+                    channelId={channelId}
+                    onLimits={(limits,catalog) => updateModel(model.id,item=>reviseVideo(item,limits,catalog))}
                     onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                     onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
                     onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
@@ -258,12 +287,16 @@ export function GroupLabel({ label, tone }: { label: string; tone: "on" | "off" 
 
 export function ModelRow({
   model,
+  channelId,
+  onLimits,
   onToggle,
   onCapability,
   onProtocol,
   onRemove,
 }: {
   model: CatalogModel;
+  channelId?: string;
+  onLimits?: (next:VideoLimits,catalog?:VideoLimits)=>void;
   /** 不传时不显示启用开关，用于跨渠道总览。 */
   onToggle?: () => void;
   onCapability: (capability: ModelCapability) => void;
@@ -278,6 +311,7 @@ export function ModelRow({
       {onToggle ? <Switch checked={model.enabled} onChange={onToggle} label={`启用 ${model.name}`} /> : null}
       <div className="min-w-0 flex-1">
         <div className={`truncate text-sm ${model.enabled ? "text-zinc-100" : "text-zinc-400"}`}>{model.name}</div>
+        {model.capability === "video" && channelId && onLimits && <VideoLimitsEditor model={model} channelId={channelId} onChange={onLimits} />}
         {detail ? <div className="mt-0.5 truncate text-xs text-zinc-600">{detail}</div> : null}
       </div>
       <div className="w-32 shrink-0">

@@ -1,3 +1,5 @@
+import { readPrivateObject } from "../api/storage-backend";
+import { readWorkspaceTables } from "@/lib/db";
 const DB_NAME = "takeflow-canvas";
 const DB_VERSION = 1;
 const LOCAL_USER_ID = "00000000-0000-4000-8000-000000000001";
@@ -153,14 +155,14 @@ export async function deleteGenerationTaskRecord(id: string): Promise<void> {
   await txDone(tx);
 }
 
-function requestOf<T>(request: IDBRequest<T>): Promise<T> {
+export function requestOf<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("IndexedDB 读写失败"));
   });
 }
 
-function txDone(tx: IDBTransaction): Promise<void> {
+export function txDone(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error("IndexedDB 事务失败"));
@@ -951,11 +953,22 @@ export const browserFlowStore = {
     return true;
   },
 
+  async storePrivatePointer(name: string, mime: string, s3Url: string) {
+    const file = await browserFlowStore.reserveFile(name, mime);
+    const token = file.publicUrl.slice(LOCAL_FILE_PREFIX.length);
+    const db = await openDb();
+    const tx = db.transaction("blobs", "readwrite");
+    tx.objectStore("blobs").put({ s3Url }, token);
+    await txDone(tx);
+    return file.publicUrl;
+  },
+
   async openReservedFile(token: string) {
     const row = await withSnapshot("readonly", (snapshot) => snapshot.files.find((item) => item.token === token));
     if (!row) return null;
     const db = await openDb();
-    const blob = await requestOf(db.transaction("blobs").objectStore("blobs").get(token));
+    const entry = await requestOf(db.transaction("blobs").objectStore("blobs").get(token));
+    const blob = entry?.s3Url ? await (await readPrivateObject(entry.s3Url)).blob() : entry;
     if (!(blob instanceof Blob)) return null;
     return { blob, contentType: String(row.content_type || blob.type || "application/octet-stream") };
   },
@@ -1334,4 +1347,75 @@ export async function updateLocalWorkflowSnippet(
   tx.objectStore("workflow-snippets").put(next, next.id);
   await txDone(tx);
   return next;
+}
+
+const LOCAL_FILE_PREFIX = "/api/canvas/local-files/";
+
+// 只统计真实 Blob。私有对象也有本地地址，但其记录仅保存对象指针。
+async function scanGeneratedCache(maxBytes?: number) {
+  if (maxBytes !== undefined && (!Number.isFinite(maxBytes) || maxBytes < 0)) throw new RangeError("无效的缓存阈值");
+  const workspace = maxBytes === undefined ? null : await readWorkspaceTables();
+  const db = await openDb();
+  const tx = db.transaction(STORES, maxBytes === undefined ? "readonly" : "readwrite");
+  const done = txDone(tx);
+  try {
+    const store = tx.objectStore("snapshot");
+    const blobs = tx.objectStore("blobs");
+    const [raw, tasks, snippets, meta] = await Promise.all([
+      requestOf(store.get("main")),
+      ...["generation-tasks", "workflow-snippets", "meta"].map(name =>
+        maxBytes === undefined ? [] : requestOf(tx.objectStore(name).getAll())),
+    ]);
+    const snapshot: FlowSnapshot = { ...structuredClone(EMPTY), ...raw };
+    const candidates = new Map<string, Row>();
+    for (const row of snapshot.assets) {
+      if (row.origin !== GENERATED_ORIGIN || !text(row.oss_url).startsWith(LOCAL_FILE_PREFIX)) continue;
+      const token = text(row.oss_url).slice(LOCAL_FILE_PREFIX.length).split(/[?#]/)[0];
+      if (token) candidates.set(token, row);
+    }
+    const entries = await Promise.all(Array.from(candidates, async ([token, row]) => {
+      const value = await requestOf(blobs.get(token));
+      return { token, row, size: value instanceof Blob ? value.size : 0 };
+    }));
+    const local = entries.filter(entry => entry.size > 0);
+    const bytes = local.reduce((n, entry) => n + entry.size, 0);
+    let freedBytes = 0;
+    const drop = new Set<string>();
+    if (maxBytes !== undefined && bytes > maxBytes) {
+      // Ignore each candidate's own URL and ID exactly once. Shared files stay pinned.
+      const owners = new Set(local.map(entry => entry.row));
+      const assets = snapshot.assets.map(row => owners.has(row) ? { ...row, id: null, oss_url: null } : row);
+      const refs = JSON.stringify([{ ...snapshot, assets, files: [] }, tasks, snippets, meta, workspace]);
+      for (const { token, row, size } of local.sort((a,b) => text(a.row.created_at).localeCompare(text(b.row.created_at)))) {
+        if (bytes - freedBytes <= maxBytes) break;
+        if (!row.id || refs.includes(token) || refs.includes(String(row.id))) continue;
+        if (row.project_id && snapshot.projects.some(project => project.id === row.project_id)) continue;
+        drop.add(token);
+        blobs.delete(token);
+        freedBytes += size;
+      }
+      if (drop.size) {
+        const removed = new Set([...drop].map(token => candidates.get(token)));
+        snapshot.assets = snapshot.assets.filter(row => !removed.has(row));
+        snapshot.files = snapshot.files.filter(row => !drop.has(String(row.token)));
+        store.put(snapshot, "main");
+      }
+    }
+    await done;
+    return { bytes, count: local.length, removed: drop.size, freedBytes };
+  } catch (error) {
+    try { tx.abort(); } catch { /* already finished */ }
+    await done.catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function generatedCacheUsage() {
+  const { bytes, count } = await scanGeneratedCache();
+  return { bytes, count };
+}
+
+export async function pruneGeneratedCache(maxBytes: number) {
+  const { removed, freedBytes } = await scanGeneratedCache(maxBytes);
+  return { removed, freedBytes };
 }

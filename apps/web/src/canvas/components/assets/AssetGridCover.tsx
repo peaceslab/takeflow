@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { readableS3Url } from '@canvas/lib/api/storage-backend';
 import Image from 'next/image';
 import { IconFile, IconImage, IconMusic, IconVideo } from '@/components/icons';
 import { AudioWaveform } from '@canvas/components/flow/AudioWaveform';
@@ -123,8 +124,20 @@ export function AssetGridCover({
 }: AssetGridCoverProps) {
   const sourceSize =
     width && height ? { width, height } : undefined;
-  const cover = assetGridCoverSource(fileType, ossUrl, sourceSize);
-  const originalUrl = ossUrl?.trim() ?? '';
+  const source = ossUrl?.trim() ?? '';
+  const [resolved, setResolved] = useState<{source: string; url: string}>();
+  useEffect(() => {
+    if (!/^https?:/.test(source)) return;
+    let active = true;
+    void readableS3Url(source).then(url => {
+      if (active && url && url !== source) setResolved({source, url});
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [source]);
+  const originalUrl = resolved?.source === source ? resolved.url : source;
+  const cover = assetGridCoverSource(fileType, originalUrl, sourceSize);
+  // Legacy private objects cannot accept image transformation query parameters.
+  if (originalUrl !== source && cover.kind === 'image') cover.src = originalUrl;
 
   if (cover.kind === 'image' && cover.src && originalUrl) {
     return (

@@ -191,23 +191,10 @@ export function acceptImageJob(id: string, input: ImageJobInput) {
 
 export function acceptVideoJob(id: string, input: { protocol: string; auth: ProviderAuth; request: VideoRequest }) {
   return startJob(id, input, async () => {
-    const attempts = protocolAttempts(input.protocol);
-    let created: { taskId: string } | null = null;
-    let provider = findVideoProvider(input.protocol);
-    for (let index = 0; index < attempts.length; index += 1) {
-      const found = findVideoProvider(attempts[index]);
-      if (!found) throw new Error(`不支持的视频协议：${attempts[index]}`);
-      try {
-        created = await found.create(input.auth, input.request);
-        provider = found;
-        if (attempts[index] !== input.protocol) patchJob(id, { protocol: attempts[index] });
-        break;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        if (index === attempts.length - 1 || !isProtocolMismatch(message)) throw error;
-      }
-    }
-    if (!created || !provider) throw new Error("视频生成失败");
+    // Creation may be billable even if the response is lost. Only poll an acknowledged task.
+    const provider = findVideoProvider(input.protocol);
+    if (!provider) throw new Error(`不支持的视频协议：${input.protocol}`);
+    const created = await provider.create(input.auth, input.request);
     patchJob(id, { upstreamTaskId: created.taskId });
     await sleep(8000);
     let error = "";

@@ -51,6 +51,34 @@ test("developer page copies framework-aware instructions and serves an offline k
   ]) {
     expect(await (await request.get(url)).text()).toContain(marker);
   }
+  await page.getByRole("button", { name: "本地快速体验" }).click();
+  await page.getByLabel("包管理器").selectOption("npm");
+  await page.getByText("预览指令").click();
+  await expect(page.getByText(/请在独立路由接入/)).toContainText(
+    "npm install ./takeflow-react.tgz",
+  );
+  await expect(page.getByText(/请在独立路由接入/)).not.toContainText(
+    "strictHost",
+  );
+  const manifest = await (await request.get("/sdk/manifest.json")).json();
+  const { createHash } = await import("node:crypto");
+  expect(manifest.sha256["takeflow-react.tgz"]).toBe(
+    createHash("sha256")
+      .update(await (await request.get("/sdk/takeflow-react.tgz")).body())
+      .digest("hex"),
+  );
+  await page.getByText("试用嵌入式画布").click();
+  await expect(
+    page.frameLocator("iframe").getByText("新建画布", { exact: false }).first(),
+  ).toBeVisible();
+  await page.getByText("关闭画布体验").click();
+  const standalone = await context.newPage();
+  await standalone.goto("/sdk/demo.html");
+  await standalone.getByText("新建画布", { exact: false }).first().click();
+  await expect(
+    standalone.getByText("添加节点", { exact: false }).first(),
+  ).toBeVisible();
+  await standalone.close();
   await page.setViewportSize({ width: 375, height: 800 });
   await page
     .getByRole("button", { name: "Web Component", exact: true })

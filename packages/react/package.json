@@ -17,6 +17,7 @@
     ".": "./dist/index.js",
     "./core": "./dist/core.js",
     "./adapters": "./dist/adapters.js",
+    "./storage": "./dist/storage.js",
     "./embed": "./dist/embed.js",
     "./library": "./dist/library.js",
     "./editor": "./dist/editor.js",
@@ -33,6 +34,7 @@
     "@xyflow/react": "12.10.0"
   },
   "devDependencies": {
+    "@takeflow/models": "workspace:*",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "typescript": "^5",
