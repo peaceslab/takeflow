@@ -1,4 +1,5 @@
 import { ARK_DEFAULT_BASE_URL } from "./ark";
+import { COMFYUI_DEFAULT_BASE_URL } from "./comfyui";
 
 export type ChannelKind = "cloud" | "local";
 export type ChannelStatus = "ready" | "soon";
@@ -194,6 +195,15 @@ export const CHANNELS: Channel[] = [
     status: "ready",
     summary: "本机大模型，设置地址后测试并拉取 /api/tags",
     defaultBaseUrl: "http://127.0.0.1:11434",
+    presets: [],
+  },
+  {
+    id: "comfyui",
+    name: "ComfyUI",
+    kind: "local",
+    status: "ready",
+    summary: "本机出图：填地址后把导出的 API 工作流贴进来即可用",
+    defaultBaseUrl: COMFYUI_DEFAULT_BASE_URL,
     presets: [],
   },
 ];

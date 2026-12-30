@@ -22,3 +22,7 @@ test-results/
 *.takeflow
 *.log
 docs/dev-log-*.md
+
+# Generated developer integration kit
+/apps/web/public/sdk/
+/apps/web/public/llms.txt

@@ -13,7 +13,7 @@ import {
   type ModelProtocol,
   type ModelSource,
 } from "@/lib/model-catalog";
-import { IconPlus, IconRefresh, IconSearch, IconTrash } from "./icons";
+import { IconChevron, IconPlus, IconRefresh, IconSearch, IconTrash } from "./icons";
 import { Button, FeedbackText, Section, Switch, TextInput, type Feedback } from "./settings-ui";
 
 const SOURCE_LABEL: Record<ModelSource, string> = {
@@ -23,15 +23,19 @@ const SOURCE_LABEL: Record<ModelSource, string> = {
 };
 
 const CAPABILITY_TONE: Record<ModelCapability, string> = {
-  chat: "bg-sky-500/12 text-sky-300",
-  image: "bg-emerald-500/12 text-emerald-300",
-  video: "bg-amber-500/12 text-amber-300",
-  audio: "bg-violet-500/12 text-violet-300",
-  unknown: "bg-zinc-500/15 text-zinc-400",
+  chat: "bg-sky-500/10 text-sky-200/80 hover:bg-sky-500/20",
+  image: "bg-emerald-500/10 text-emerald-200/80 hover:bg-emerald-500/20",
+  video: "bg-amber-500/10 text-amber-200/80 hover:bg-amber-500/20",
+  audio: "bg-violet-500/10 text-violet-200/80 hover:bg-violet-500/20",
+  unknown: "bg-white/6 text-zinc-400 hover:bg-white/12",
 };
 
 const SELECT_CLASS =
   "h-7 cursor-pointer rounded-md border-0 px-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-white/30";
+
+/** 用途下拉：自绘箭头，配色更安静，箭头右侧留出喘气的空间。 */
+const CAPABILITY_SELECT_CLASS =
+  "h-7 w-[4.5rem] cursor-pointer appearance-none rounded-md border-0 pl-2 pr-6 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-white/25";
 
 /**
  * 渠道的模型清单：拉取 /models 或手填，再按需启用、改用途和调用协议。
@@ -105,7 +109,7 @@ export function ModelCatalogEditor({
         text:
           fetched.length === 0
             ? "连接成功，但渠道没有返回模型列表，请手动添加模型 ID。"
-            : `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个。图片、视频和音频已打开，对话模型默认关闭` : ""}。`,
+            : `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个（默认未启用）` : ""}。`,
       });
     } catch {
       setFeedback({ ok: false, text: "无法请求本地代理" });
@@ -243,7 +247,7 @@ export function ModelCatalogEditor({
   );
 }
 
-function GroupLabel({ label, tone }: { label: string; tone: "on" | "off" }) {
+export function GroupLabel({ label, tone }: { label: string; tone: "on" | "off" }) {
   return (
     <div className="flex items-center gap-2 px-3 pb-1 pt-3">
       <span className={`text-[11px] ${tone === "on" ? "text-emerald-300/80" : "text-zinc-500"}`}>{label}</span>
@@ -252,7 +256,7 @@ function GroupLabel({ label, tone }: { label: string; tone: "on" | "off" }) {
   );
 }
 
-function ModelRow({
+export function ModelRow({
   model,
   onToggle,
   onCapability,
@@ -260,16 +264,18 @@ function ModelRow({
   onRemove,
 }: {
   model: CatalogModel;
-  onToggle: () => void;
+  /** 不传时不显示启用开关，用于跨渠道总览。 */
+  onToggle?: () => void;
   onCapability: (capability: ModelCapability) => void;
   onProtocol: (protocol: ModelProtocol) => void;
-  onRemove: () => void;
+  /** 不传时不显示移除按钮，用于跨渠道总览。 */
+  onRemove?: () => void;
 }) {
   const protocols = protocolsFor(model.capability);
   const detail = [model.name !== model.id ? model.id : "", model.note].filter(Boolean).join(" · ");
   return (
     <div className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-white/[0.03]">
-      <Switch checked={model.enabled} onChange={onToggle} label={`启用 ${model.name}`} />
+      {onToggle ? <Switch checked={model.enabled} onChange={onToggle} label={`启用 ${model.name}`} /> : null}
       <div className="min-w-0 flex-1">
         <div className={`truncate text-sm ${model.enabled ? "text-zinc-100" : "text-zinc-400"}`}>{model.name}</div>
         {detail ? <div className="mt-0.5 truncate text-xs text-zinc-600">{detail}</div> : null}
@@ -291,20 +297,23 @@ function ModelRow({
           </select>
         ) : null}
       </div>
-      <select
-        value={model.capability}
-        onChange={(event) => onCapability(event.target.value as ModelCapability)}
-        aria-label={`${model.name} 的用途`}
-        className={`${SELECT_CLASS} w-16 shrink-0 ${CAPABILITY_TONE[model.capability]}`}
-      >
-        {MODEL_CAPABILITIES.map((item) => (
-          <option key={item.id} value={item.id} className="bg-zinc-900 text-zinc-100">
-            {item.label}
-          </option>
-        ))}
-      </select>
+      <span className="relative shrink-0">
+        <select
+          value={model.capability}
+          onChange={(event) => onCapability(event.target.value as ModelCapability)}
+          aria-label={`${model.name} 的用途`}
+          className={`${CAPABILITY_SELECT_CLASS} ${CAPABILITY_TONE[model.capability]}`}
+        >
+          {MODEL_CAPABILITIES.map((item) => (
+            <option key={item.id} value={item.id} className="bg-zinc-900 text-zinc-100">
+              {item.label}
+            </option>
+          ))}
+        </select>
+        <IconChevron className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-zinc-400" />
+      </span>
       <span className="w-8 shrink-0 text-center text-[11px] text-zinc-600">{SOURCE_LABEL[model.source]}</span>
-      {model.source === "preset" ? (
+      {!onRemove ? null : model.source === "preset" ? (
         <span className="size-7 shrink-0" aria-hidden />
       ) : (
         <button
@@ -320,7 +329,7 @@ function ModelRow({
   );
 }
 
-function FilterTab({
+export function FilterTab({
   active,
   label,
   count,

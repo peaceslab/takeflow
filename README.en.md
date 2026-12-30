@@ -34,6 +34,14 @@ TakeFlow runs on your machine. Conversations, canvases, assets, and channel sett
 
 [Release notes](CHANGELOG.md) · [Canvas guide in Chinese](docs/canvas.md) · [Licensing](NOTICE.md)
 
+After starting Studio, open the [integration page](http://127.0.0.1:3000/integration) for framework-specific instructions, offline docs and package downloads.
+
+## [Integrate with an AI coding assistant](docs/integration/AI-INTEGRATION.md)
+
+Studio is the standalone workstation. The SDK and trusted node extensions are available as an unpublished local preview.
+
+[React](docs/integration/react.md) · [Next.js](docs/integration/nextjs.md) · [Web Component](docs/integration/web-component.md) · [iframe](docs/integration/iframe.md) · [Prism](examples/custom-platform)
+
 ## Features
 
 - **Agent chat**: calls image and video generation when needed, with skills and remote MCP

@@ -1,0 +1,1043 @@
+// @takeflow/react public API
+{".":"./dist/index.js","./core":"./dist/core.js","./adapters":"./dist/adapters.js","./embed":"./dist/embed.js","./library":"./dist/library.js","./editor":"./dist/editor.js","./stage":"./dist/stage.js","./commands":"./dist/commands.js","./styles.css":"./dist/styles.css","./elements.js":"./dist/elements.js"}
+// adapters.d.ts
+import type { TakeFlowAdapters, StorageAdapter } from "./contracts.js";
+export declare function createLocalAdapters(user?: string, workspace?: string, storage?: StorageAdapter): TakeFlowAdapters;
+export declare function createHttpAdapter({ baseUrl, getAccessToken, }: {
+    baseUrl: string;
+    getAccessToken?: () => Promise<string>;
+}): TakeFlowAdapters;
+
+// batch.d.ts
+import type { CreateEdgeCommand, CreateNodeCommand, DeleteElementsCommand, PatchEdgeCommand, PatchNodeCommand, ReconnectEdgeCommand, RegroupCommand, UngroupCommand } from "./commands.js";
+export declare const FLOW_MUTATION_COMMAND_TYPES: readonly ["create_node", "patch_node", "create_edge", "patch_edge"];
+export declare const FLOW_OPERATION_COMMAND_TYPES: readonly ["delete_elements", "reconnect_edge", "ungroup", "regroup"];
+export type FlowMutationCommand = CreateNodeCommand | PatchNodeCommand | CreateEdgeCommand | PatchEdgeCommand;
+export type FlowOperationCommand = DeleteElementsCommand | ReconnectEdgeCommand | UngroupCommand | RegroupCommand;
+export interface FlowCommandBatchRequest<TCommand> {
+    batchId: string;
+    commands: TCommand[];
+}
+export interface FlowCommandBatchResponse {
+    batchId: string;
+    applied: {
+        commandIds: string[];
+        nodeIds: string[];
+        edgeIds: string[];
+    };
+}
+export declare function isFlowMutationCommand(command: {
+    type: string;
+}): command is FlowMutationCommand;
+export declare function isFlowOperationCommand(command: {
+    type: string;
+}): command is FlowOperationCommand;
+
+// card.d.ts
+import { type NodeProps } from "@xyflow/react";
+declare function Card(p: NodeProps): import("react").JSX.Element;
+export declare const types: {
+    card: typeof Card;
+};
+export {};
+
+// commands.d.ts
+import type { Edge, Node } from "@xyflow/react";
+export declare const PERSISTED_CANVAS_COMMAND_TYPES: readonly ["create_node", "patch_node", "create_edge", "patch_edge", "delete_elements", "reconnect_edge", "ungroup", "regroup"];
+export type PersistedCanvasCommandType = (typeof PERSISTED_CANVAS_COMMAND_TYPES)[number];
+export declare const CANVAS_COMMAND_CAUSES: readonly ["user", "tool", "grouping", "edge_reconnect", "tool_rollback", "undo", "redo"];
+export type CanvasCommandCause = (typeof CANVAS_COMMAND_CAUSES)[number];
+export declare const LOCAL_CANVAS_EVENT_TYPES: readonly ["HYDRATE_PROJECT", "SELECT", "HOVER", "SET_CONNECTION_PATH", "APPLY_SERVER_SYNC"];
+export type LocalCanvasEventType = (typeof LOCAL_CANVAS_EVENT_TYPES)[number];
+export interface FlowPosition {
+    x: number;
+    y: number;
+}
+export interface FlowChildPatch {
+    nodeId: string;
+    parentId: string | null;
+    position: FlowPosition;
+}
+export interface FlowCanvasNode {
+    id: string;
+    type: string;
+    position: FlowPosition;
+    data: Record<string, unknown>;
+    width?: number;
+    height?: number;
+    parentId?: string | null;
+}
+export interface FlowCanvasEdge {
+    id: string;
+    source: string;
+    target: string;
+    animated?: boolean;
+    data?: Record<string, unknown>;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+}
+export interface FlowNodePatch {
+    position?: FlowPosition | null;
+    data?: Record<string, unknown>;
+    width?: number;
+    height?: number;
+    parentId?: string | null;
+    type?: string;
+}
+export interface FlowEdgePatch {
+    source?: string;
+    target?: string;
+    animated?: boolean;
+    data?: Record<string, unknown>;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+}
+export interface FlowRegroupGroup {
+    id: string;
+    type: "groupNode";
+    position: FlowPosition;
+    data: Record<string, unknown>;
+    width?: number;
+    height?: number;
+}
+export interface CanvasCommandBase {
+    commandId: string;
+    projectId: string;
+    cause: CanvasCommandCause;
+}
+export interface CreateNodeCommand extends CanvasCommandBase {
+    type: "create_node";
+    node: FlowCanvasNode;
+}
+export interface PatchNodeCommand extends CanvasCommandBase {
+    type: "patch_node";
+    nodeId: string;
+    patch: FlowNodePatch;
+}
+export interface CreateEdgeCommand extends CanvasCommandBase {
+    type: "create_edge";
+    edge: FlowCanvasEdge;
+}
+export interface PatchEdgeCommand extends CanvasCommandBase {
+    type: "patch_edge";
+    edgeId: string;
+    patch: FlowEdgePatch;
+}
+export interface DeleteElementsCommand extends CanvasCommandBase {
+    type: "delete_elements";
+    nodeIds: string[];
+    edgeIds: string[];
+    childPatches?: FlowChildPatch[];
+}
+export interface ReconnectEdgeCommand extends CanvasCommandBase {
+    type: "reconnect_edge";
+    edgeId: string;
+    source: string;
+    target: string;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+}
+export interface UngroupCommand extends CanvasCommandBase {
+    type: "ungroup";
+    groupId: string;
+    childPatches: FlowChildPatch[];
+}
+export interface RegroupCommand extends CanvasCommandBase {
+    type: "regroup";
+    removeGroupIds: string[];
+    group: FlowRegroupGroup;
+    childPatches: FlowChildPatch[];
+}
+export type PersistedCanvasCommand = CreateNodeCommand | PatchNodeCommand | CreateEdgeCommand | PatchEdgeCommand | DeleteElementsCommand | ReconnectEdgeCommand | UngroupCommand | RegroupCommand;
+export interface HydrateProjectEvent {
+    type: "HYDRATE_PROJECT";
+    projectId: string;
+    nodes: Node[];
+    edges: Edge[];
+}
+export interface SelectEvent {
+    type: "SELECT";
+    nodeIds: string[];
+    edgeIds: string[];
+}
+export interface HoverEvent {
+    type: "HOVER";
+    nodeId?: string | null;
+    edgeId?: string | null;
+}
+export interface SetConnectionPathEvent {
+    type: "SET_CONNECTION_PATH";
+    path: FlowPosition[] | null;
+}
+export interface ApplyServerSyncEvent {
+    type: "APPLY_SERVER_SYNC";
+    nodeId: string;
+    data: Record<string, unknown>;
+}
+export type LocalCanvasEvent = HydrateProjectEvent | SelectEvent | HoverEvent | SetConnectionPathEvent | ApplyServerSyncEvent;
+export type CanvasAction = PersistedCanvasCommand | LocalCanvasEvent;
+export declare function isPersistedCanvasCommand(value: {
+    type: string;
+}): value is PersistedCanvasCommand;
+export declare function isLocalCanvasEvent(value: {
+    type: string;
+}): value is LocalCanvasEvent;
+/**
+ * Serialize a persisted command for HTTP. Local events must never enter the queue.
+ */
+export declare function serializePersistedCanvasCommand(value: CanvasAction): PersistedCanvasCommand;
+export * from "./flowCommandReducer.js";
+export * from "./flowCommandInverse.js";
+export * from "./node-drag-state.js";
+export * from "./flowCommandQueue.js";
+export * from "./flowCanvasCommandController.js";
+export * from "./node-snapshot.js";
+export * from "./batch.js";
+
+// contracts.d.ts
+import type { Node, Edge, Viewport } from "@xyflow/react";
+export type Unsubscribe = () => void;
+export type Data = Record<string, unknown>;
+export type Asset = {
+    id: string;
+    name: string;
+    kind: string;
+    description?: string;
+};
+export type Subject = Asset & {
+    images: string[];
+    voiceId?: string;
+    attributes?: Data;
+};
+export type Query = {
+    search?: string;
+    kind?: string;
+    cursor?: string;
+    limit?: number;
+};
+export type Collection<T> = {
+    list(query?: Query): Promise<{
+        items: T[];
+        cursor?: string;
+    }>;
+    subscribe?(fn: () => void): Unsubscribe;
+};
+export type AssetAdapter = Collection<Asset> & {
+    resolve(id: string, thumbnail?: boolean): Promise<string | Blob>;
+    pick?(): Promise<Asset | null>;
+    upload?(file: File, progress?: (percent: number) => void): Promise<Asset>;
+    save?(asset: Asset): Promise<void>;
+};
+export type SubjectAdapter = Collection<Subject> & {
+    save?(subject: Subject): Promise<void>;
+};
+export type PromptAdapter = Collection<{
+    id: string;
+    name: string;
+    text: string;
+}>;
+export type StorageAdapter = {
+    put(id: string, file: Blob): Promise<void>;
+    get(id: string): Promise<Blob>;
+};
+export type Parameter = {
+    type: "string" | "number" | "integer" | "boolean";
+    title?: string;
+    enum?: (string | number)[];
+    minimum?: number;
+    maximum?: number;
+    default?: unknown;
+    dependsOn?: Data;
+};
+export type ModelCapabilities = Partial<Record<"text" | "image" | "edit" | "video" | "imageToVideo" | "firstFrame" | "firstLastFrame" | "multiImage" | "referenceVideo" | "referenceAudio" | "audio" | "tts" | "multimodal" | "smartDuration" | "soundtrack" | "stream" | "cancel", boolean>> & {
+    maxReferences?: number;
+    ratios?: string[];
+    resolutions?: string[];
+    durations?: number[];
+};
+export type ModelDescriptor = {
+    id: string;
+    providerId: string;
+    name: string;
+    kind: "text" | "image" | "video" | "audio";
+    enabled?: boolean;
+    price?: string;
+    capabilities: ModelCapabilities;
+    parameters?: {
+        type: "object";
+        properties: Record<string, Parameter>;
+        required?: string[];
+    };
+    defaults?: Data;
+};
+export type ModelAdapter = {
+    list(): Promise<ModelDescriptor[]>;
+    channels?(): Promise<{
+        current: string;
+        items: {
+            id: string;
+            name: string;
+        }[];
+    }>;
+    subscribe?(listener: () => void): Unsubscribe;
+};
+export type GenerationRequest = {
+    kind: ModelDescriptor["kind"];
+    projectId: string;
+    nodeId: string;
+    providerId: string;
+    modelId: string;
+    prompt: string;
+    parameters: Data;
+    references: string[];
+    idempotencyKey: string;
+};
+export type GenerationTask = {
+    id: string;
+    status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+    progress?: number;
+    text?: string;
+    asset?: Asset;
+};
+export type TaskRef = Pick<GenerationRequest, "providerId" | "idempotencyKey" | "nodeId"> & {
+    taskId?: string;
+};
+export type TaskAdapter = {
+    getTask(ref: TaskRef, signal: AbortSignal): Promise<GenerationTask>;
+    cancel?(ref: TaskRef): Promise<void>;
+    subscribe?(ref: TaskRef, listener: (task: GenerationTask) => void): Unsubscribe;
+};
+export type GenerationAdapter = TaskAdapter & {
+    submit(request: GenerationRequest, signal: AbortSignal): Promise<GenerationTask>;
+    stream?(request: GenerationRequest, signal: AbortSignal): AsyncIterable<GenerationTask>;
+};
+export type TakeFlowDocument = {
+    schemaVersion: 1;
+    id: string;
+    name: string;
+    revision: number;
+    nodes: Node[];
+    edges: Edge[];
+    viewport: Viewport;
+    assets: Asset[];
+    metadata: Data;
+    extensions?: Data;
+    jobs: TaskRef[];
+};
+export type ProjectAdapter = {
+    listProjects(): Promise<Pick<TakeFlowDocument, "id" | "name" | "revision">[]>;
+    loadProject(id: string): Promise<TakeFlowDocument>;
+    saveProject(doc: TakeFlowDocument): Promise<number>;
+    deleteProject(id: string, revision: number): Promise<void>;
+    patchProject?(id: string, revision: number, changes: Partial<TakeFlowDocument>): Promise<number>;
+};
+export type NavigationAdapter = Partial<Record<"openProject" | "openProjectInNewTab" | "openExternal", (id: string) => void> & Record<"closeProject" | "backToLibrary" | "openSettings" | "openAssets" | "openHelp", () => void>>;
+export type TakeFlowAdapters = {
+    projects?: ProjectAdapter;
+    models?: ModelAdapter;
+    generation?: GenerationAdapter;
+    tasks?: TaskAdapter;
+    assets?: AssetAdapter;
+    storage?: StorageAdapter;
+    subjects?: SubjectAdapter;
+    prompts?: PromptAdapter;
+    navigation?: NavigationAdapter;
+    permissions?: {
+        can: (action: "edit" | "generate" | "delete") => boolean;
+    };
+    auth?: {
+        getAccessToken(): Promise<string>;
+    };
+    billing?: {
+        confirm(request: GenerationRequest): Promise<boolean>;
+    };
+    agent?: {
+        ask(prompt: string, signal: AbortSignal): Promise<string>;
+    };
+    clipboard?: {
+        write(text: string): Promise<void>;
+    };
+    notifications?: {
+        error(code: string): void;
+    };
+    i18n?: {
+        t(label: string): string;
+    };
+};
+export type HostConfig = {
+    strictHost?: boolean;
+    userId?: string;
+    workspaceId?: string;
+    adapters?: TakeFlowAdapters;
+    timeoutMs?: number;
+    features?: Partial<Record<"library" | "editor" | "readOnly" | "settings" | "assetLibrary" | "subjectLibrary" | "promptLibrary" | "branding" | "importExport" | "minimap" | "agent", boolean>>;
+};
+
+// core.d.ts
+import { type PersistedCanvasCommand } from "./commands.js";
+import type { HostConfig, TakeFlowDocument as Doc, Data, Asset, GenerationTask, TaskRef, ModelDescriptor, TakeFlowAdapters, Unsubscribe } from "./contracts.js";
+export * from "./contracts.js";
+export * from "./document.js";
+export * from "./video-capabilities.js";
+export type Events = {
+    "project:opened": string;
+    "project:saved": number;
+    "node:created": string;
+    "node:updated": string;
+    "node:deleted": string;
+    "asset:created": string;
+    "selection:changed": string[];
+    "generation:started": string;
+    "generation:progress": string;
+    "generation:failed": string;
+    "generation:completed": string;
+    error: string;
+    change: void;
+};
+type Command = PersistedCanvasCommand extends infer T ? T extends unknown ? Omit<T, "cause" | "commandId" | "projectId"> : never : never;
+export declare function createTakeFlow(config?: HostConfig): {
+    adapters: TakeFlowAdapters;
+    can: (action?: "generate" | "edit" | "delete") => boolean;
+    on: <K extends keyof Events>(key: K, fn: (value: Events[K]) => void) => Unsubscribe;
+    report: (e: unknown) => void;
+    subscribe: (fn: () => void) => Unsubscribe;
+    snapshot: () => {
+        doc?: Doc;
+        error: string;
+        status: string;
+        selection: string[];
+        tasks: Map<string, GenerationTask>;
+    };
+    dispatch: (command: Command, history?: boolean) => void;
+    projects: {
+        create: (d?: Doc) => Promise<string>;
+        open: (id: string) => Promise<void>;
+        save: () => Promise<void>;
+        update: (patch: Partial<Pick<Doc, "name" | "nodes" | "edges" | "viewport" | "metadata" | "extensions" | "assets" | "jobs">>, history?: boolean) => void;
+        list: () => Promise<Pick<Doc, "id" | "name" | "revision">[]>;
+        duplicate: (id: string) => Promise<string>;
+        delete: (id: string, revision: number) => Promise<void>;
+    };
+    nodes: {
+        add: (data?: Data, type?: string, position?: {
+            x: number;
+            y: number;
+        }) => `${string}-${string}-${string}-${string}-${string}`;
+        update: (id: string, data: Data, history?: boolean) => void;
+        remove: (id: string) => void;
+    };
+    selection: {
+        get: () => string[];
+        set: (ids: string[]) => void;
+    };
+    viewport: {
+        fitView: () => void;
+        bind: (fn: () => void) => () => void;
+    };
+    history: {
+        undo: () => void;
+        redo: () => void;
+    };
+    assets: {
+        insert: (asset: Asset) => `${string}-${string}-${string}-${string}-${string}`;
+    };
+    generation: {
+        generate: (id: string, model: ModelDescriptor) => Promise<void>;
+        get: (id: string) => GenerationTask | undefined;
+        resume: (ref: TaskRef) => Promise<void>;
+        cancel: (ref: TaskRef) => Promise<void>;
+    };
+    export: () => string;
+    import: (json: string) => Promise<string>;
+    close(): Promise<void>;
+    destroy(): void;
+};
+export type TakeFlowInstance = ReturnType<typeof createTakeFlow>;
+
+// document.d.ts
+import type { TakeFlowDocument as Doc, Data, ModelDescriptor } from "./contracts.js";
+export declare class TakeFlowError extends Error {
+    code: string;
+    constructor(code: string);
+}
+export declare function check(ok: unknown, code?: string): asserts ok;
+export declare function validId(id: unknown): id is string;
+export declare function createProject(name?: string): Doc;
+export declare function validateProject(value: unknown): asserts value is Doc;
+export declare function migrateProject(input: unknown): Doc;
+export declare function exportProject(d: Doc): string;
+export declare function importProject(json: string): {
+    id: `${string}-${string}-${string}-${string}-${string}`;
+    revision: number;
+    jobs: never[];
+    schemaVersion: 1;
+    name: string;
+    nodes: import("@xyflow/react").Node[];
+    edges: import("@xyflow/react").Edge[];
+    viewport: import("@xyflow/react").Viewport;
+    assets: import("./contracts.js").Asset[];
+    metadata: Data;
+    extensions?: Data;
+};
+export declare function parametersFor(model: ModelDescriptor, values?: Data): Data;
+/** Converts a Studio getProject snapshot without modifying the source or copying blobs. */
+export declare function fromStudioSnapshot(input: {
+    project: Data;
+    nodes: Data[];
+    edges: Data[];
+    assets?: Doc["assets"];
+    workflowSnippets?: unknown[];
+}): Doc;
+
+// editor.d.ts
+import { type Options } from "./runtime.js";
+export type EditorProps = Options & {
+    projectId: string;
+    onBack?: () => void;
+};
+export declare function CanvasEditor(props: EditorProps): import("react").JSX.Element | null;
+
+// elements.d.ts
+export {};
+
+// embed.d.ts
+import type { Asset, GenerationTask } from "./contracts.js";
+import type { TakeFlowConfig } from "./index.js";
+export declare const capabilities: readonly ["open", "save", "import", "export", "theme", "brand", "selection", "insert", "task"];
+type Method = (typeof capabilities)[number];
+type Calls = {
+    init: [Method[], Method[]];
+    open: [string, void];
+    save: [undefined, void];
+    import: [string, string];
+    export: [undefined, string];
+    theme: [TakeFlowConfig["theme"], void];
+    brand: [TakeFlowConfig["brand"], void];
+    selection: [undefined, string[]];
+    insert: [Asset, string];
+    task: [string, GenerationTask | undefined];
+};
+export declare function connectFrame(frame: HTMLIFrameElement, origin: string, timeout?: number): {
+    call: <K extends keyof Calls>(method: K, value: Calls[K][0]) => Promise<Calls[K][1]>;
+    init: (requested?: Method[]) => Promise<("save" | "selection" | "brand" | "theme" | "open" | "import" | "export" | "insert" | "task")[]>;
+    on(fn: (name: string, value: unknown) => void): () => boolean;
+    destroy(): void;
+};
+export declare function serveFrame(origins: string[], allowed: readonly Method[], execute: (method: Method, value: unknown) => Promise<unknown>): {
+    emit(method: string, value: unknown): void;
+    destroy(): void;
+};
+export {};
+
+// flowCanvasCommandController.d.ts
+import type { Edge, Node } from "@xyflow/react";
+import type { CanvasAction, PersistedCanvasCommand } from "./commands.js";
+import { type FlowCanvasState } from "./flowCommandReducer.js";
+import type { FlowCommandQueue } from "./flowCommandQueue.js";
+export interface CommandHistoryEntry {
+    command: PersistedCanvasCommand;
+    /** 一次撤销要一起撤回的多条命令。缺省时撤销/重做只看 command。 */
+    commands?: PersistedCanvasCommand[];
+    inverse: PersistedCanvasCommand[];
+}
+export interface FlowCanvasCommandControllerStatus {
+    isSaving: boolean;
+    saveError: Error | null;
+}
+export interface CreateFlowCanvasCommandControllerOptions {
+    queue: FlowCommandQueue;
+    getState: () => FlowCanvasState;
+    setState: (next: FlowCanvasState) => void;
+    getEnabled?: () => boolean;
+}
+export interface DispatchCommandOptions {
+    /** 写回已展示的草稿/卸载 flush：落库但不单独占一层 Ctrl+Z */
+    skipHistory?: boolean;
+    /**
+     * 交互开始前的节点快照，只用于算逆命令。
+     * 拖拽/缩放期间 React Flow 已经把新位置写进本地 nodes，
+     * 到 dragStop 再取当前状态当 prior，逆命令就会退化成原地不动的空撤销。
+     */
+    priorNodes?: Node[];
+}
+export interface FlowCanvasCommandController {
+    dispatchCommand(action: CanvasAction, options?: DispatchCommandOptions): void;
+    /** 多条命令落库，但只占一层撤销。单条时与 dispatchCommand 相同。 */
+    dispatchCommands(actions: readonly CanvasAction[], options?: DispatchCommandOptions): void;
+    submitOperation(command: PersistedCanvasCommand): Promise<boolean>;
+    hydrateProject(projectId: string, nodes: Node[], edges: Edge[]): Promise<boolean>;
+    flushCommands(): Promise<void>;
+    dropPendingForCreatedNodes(nodeIds: readonly string[]): string[];
+    undo(): Promise<boolean>;
+    redo(): Promise<boolean>;
+    canUndo(): boolean;
+    canRedo(): boolean;
+    getHistory(): CommandHistoryEntry[];
+    getStatus(): FlowCanvasCommandControllerStatus;
+}
+export declare function createFlowCanvasCommandController(options: CreateFlowCanvasCommandControllerOptions): FlowCanvasCommandController;
+
+// flowCommandInverse.d.ts
+import type { CanvasCommandCause, FlowCanvasEdge, FlowCanvasNode, FlowChildPatch, FlowEdgePatch, FlowNodePatch, FlowRegroupGroup, PersistedCanvasCommand } from "./commands.js";
+export interface InvertConnection {
+    source: string;
+    target: string;
+    sourceHandle?: string | null;
+    targetHandle?: string | null;
+}
+/**
+ * Prior values captured at dispatch time. Never derived from current React Flow state.
+ */
+export interface InvertCanvasCommandPriorState {
+    cause: Extract<CanvasCommandCause, "undo" | "redo">;
+    previousPatch?: FlowNodePatch | FlowEdgePatch;
+    deletedNodes?: FlowCanvasNode[];
+    deletedEdges?: FlowCanvasEdge[];
+    previousConnection?: InvertConnection;
+    group?: FlowRegroupGroup;
+    previousGroupingPatches?: FlowChildPatch[];
+    /** regroup 吞掉并物理删除的旧分组：逆命令必须先重建，子节点 patch 才有合法 parent。 */
+    removedGroupNodes?: FlowCanvasNode[];
+}
+/**
+ * Build inverse persisted commands. Patch/delete require captured prior payloads.
+ */
+export declare function invertCanvasCommand(command: PersistedCanvasCommand, prior: InvertCanvasCommandPriorState): PersistedCanvasCommand[];
+
+// flowCommandQueue.d.ts
+import { type FlowCommandBatchRequest, type FlowCommandBatchResponse, type FlowMutationCommand, type FlowOperationCommand } from "./batch.js";
+import { type PersistedCanvasCommand } from "./commands.js";
+type FlowProjectRequestScope = {
+    teamIdHeaderOverride?: string;
+    omitTeamContext?: boolean;
+};
+export interface FlowCommandQueueStatus {
+    projectId: string | null;
+    pendingCount: number;
+    draining: boolean;
+    error: Error | null;
+}
+export type FlowMutationSubmitter = (projectId: string, body: FlowCommandBatchRequest<FlowMutationCommand>, scope?: FlowProjectRequestScope) => Promise<FlowCommandBatchResponse>;
+export type FlowOperationSubmitter = (projectId: string, body: FlowCommandBatchRequest<FlowOperationCommand>, scope?: FlowProjectRequestScope) => Promise<FlowCommandBatchResponse>;
+export interface CreateFlowCommandQueueOptions {
+    submitMutations: FlowMutationSubmitter;
+    submitOperations: FlowOperationSubmitter;
+    debounceMs?: number;
+    schedule?: (callback: () => void, ms: number) => unknown;
+    cancel?: (handle: unknown) => void;
+    createBatchId?: () => string;
+    projectId?: string | null;
+    requestScope?: FlowProjectRequestScope;
+    onStatusChange?: (status: FlowCommandQueueStatus) => void;
+}
+export interface FlowCommandQueue {
+    enqueue(command: PersistedCanvasCommand): void;
+    dropPending(commandIds: readonly string[]): void;
+    /** 返回真正被丢掉的 commandId：为空说明这些 Create 已经提交成功，本地不能再回滚。 */
+    dropPendingForCreatedNodes(nodeIds: readonly string[]): string[];
+    /** 最近一次 drain 里已经提交成功的命令（含中途失败前的前缀）。 */
+    getLastFlushed(): PersistedCanvasCommand[];
+    flush(): Promise<void>;
+    resetProject(nextProjectId: string): void;
+    switchProject(nextProjectId: string): Promise<void>;
+    getStatus(): FlowCommandQueueStatus;
+}
+/** 尚未作为成功结果留在画布上的 Create/Edge：失败回滚时从队列丢掉，不自动重放。 */
+export declare function commandIdsForUnappliedCreates(commands: readonly PersistedCanvasCommand[], createdNodeIds: readonly string[]): string[];
+export declare function createFlowCommandQueue(options: CreateFlowCommandQueueOptions): FlowCommandQueue;
+export {};
+
+// flowCommandReducer.d.ts
+import type { Edge, Node } from "@xyflow/react";
+import type { CanvasAction } from "./commands.js";
+export interface FlowCanvasState {
+    nodes: Node[];
+    edges: Edge[];
+    hoveredNodeId?: string | null;
+    hoveredEdgeId?: string | null;
+    connectionPath?: {
+        x: number;
+        y: number;
+    }[] | null;
+}
+/**
+ * Apply an explicit command or local event to React Flow state.
+ * Persistence is decided by the caller; this function never infers CRUD.
+ */
+export declare function applyCanvasCommand(state: FlowCanvasState, action: CanvasAction): FlowCanvasState;
+
+// index.d.ts
+import { CanvasEditor, type EditorProps } from "./editor.js";
+import { CanvasLibrary } from "./library.js";
+import { TakeFlowProvider } from "./runtime.js";
+export { CanvasEditor, CanvasLibrary, TakeFlowProvider };
+export { CanvasPortal, useTakeFlow, type TakeFlowConfig, type BrandConfig, type NodeExtension, type Theme, } from "./runtime.js";
+export * from "./core.js";
+export * from "./adapters.js";
+export declare function TakeFlow(props?: EditorPropsPartial): import("react").JSX.Element;
+type EditorPropsPartial = Partial<Omit<EditorProps, "instance">> & {
+    onOpenProject?: (id: string) => void;
+};
+
+// library.d.ts
+import { type Options } from "./runtime.js";
+export declare function CanvasLibrary(props: Options & {
+    onOpenProject?: (id: string) => void;
+}): import("react").JSX.Element | null;
+
+// node-drag-state.d.ts
+/**
+ * React Flow 的 getNodesInside 会把 dragging:true 的节点永远算进框选结果。
+ * 松手后的 setNodes / patch_node 若原样带回这个标记，点空白取消后再框选就会失效。
+ */
+export declare function clearNodeDragging<T extends {
+    dragging?: boolean;
+}>(node: T): T;
+export declare function clearNodesDragging<T extends {
+    dragging?: boolean;
+}>(nodes: T[]): T[];
+
+// node-snapshot.d.ts
+import type { Edge, Node } from "@xyflow/react";
+/** create autosave 短暂携带的导演场景跨画布克隆来源。 */
+export declare const DIRECTOR_SCENE_CLONE_SOURCE_KEY: "directorSceneCloneSource";
+export declare const LEGACY_DIRECTOR_SCENE_CLONE_SOURCE_ID_KEY: "directorSceneCloneSourceId";
+export interface DirectorSceneCloneSourceV2 {
+    version: 2;
+    projectId: string;
+    nodeId: string;
+}
+type NodeDataRecord = Record<string, unknown>;
+/** 仅接受 v2 且来源项目、节点 ID 都有效的克隆来源。 */
+export declare function readDirectorSceneCloneSourceV2(data: unknown): DirectorSceneCloneSourceV2 | null;
+/** 识别发布前系统剪贴板中的旧版导演节点克隆标记。 */
+export declare function hasLegacyDirectorCloneTransport(data: unknown): boolean;
+/**
+ * 剥离仅用于 create 传输的导演节点字段；保留 sceneStatus / preview / 计数等摘要。
+ */
+export declare function stripDirectorNodeTransportData(data: Node["data"] | NodeDataRecord | undefined): NodeDataRecord;
+/**
+ * 复制粘贴时为 directorNode 注入克隆来源标记；非导演类型不注入。
+ * `nodeType` 默认 `directorNode`。
+ */
+export declare function prepareDirectorNodeDataForClone(data: Node["data"] | NodeDataRecord | undefined, source: DirectorSceneCloneSourceV2, nodeType?: string): NodeDataRecord;
+export declare function sanitizeNodeData(data: Node["data"] | undefined): NodeDataRecord;
+/**
+ * create autosave 专用：在 sanitize 基础上，仅为 directorNode 保留有效 v2 克隆来源。
+ */
+export declare function sanitizeNodeDataForCreateAutosave(data: Node["data"] | undefined, nodeType?: string): NodeDataRecord;
+/**
+ * 克隆类场景（复制粘贴 / 画布复制 Worker）专用：
+ * - 清 task_id / error / items，避免共享 generation_tasks
+ * - pending|processing → idle；保留 completed|failed|idle 与 result
+ * - 剥离导演节点传输字段（粘贴时再由 prepareDirectorNodeDataForClone 注入）
+ */
+export declare function sanitizeNodeDataForClone(data: Node["data"] | undefined): NodeDataRecord;
+/**
+ * 同一节点的历史快照（撤销/重做）专用：
+ * - 完整保留 task_id / result / status / error：撤销后必须恢复到当时的任务关联，
+ *   否则一旦撤销过有 task_id 的节点就会丢失任务关联，重做也救不回来
+ * - 只清掉按需加载的 items，避免历史栈占用过大
+ * - 剥离传输用克隆标记与运行时回调
+ */
+export declare function snapshotNodeData(data: Node["data"] | undefined): NodeDataRecord;
+export declare function serializeEdgeData(edge: Edge): Record<string, unknown>;
+export {};
+
+// runtime.d.ts
+import React, { type ReactNode, type ComponentType } from "react";
+import type { NodeProps } from "@xyflow/react";
+import { type TakeFlowInstance as Instance, type HostConfig, type TakeFlowAdapters, type ModelDescriptor, type Data } from "./core.js";
+export type BrandConfig = {
+    name?: string;
+    logo?: string;
+    logoDark?: string;
+    showBranding?: boolean;
+    homeUrl?: string;
+    supportUrl?: string;
+    empty?: string;
+    loading?: string;
+};
+export type NodeExtension = {
+    type: `${string}:${string}`;
+    title: string;
+    version: string;
+    requires?: (keyof TakeFlowAdapters)[];
+    inputs: string[];
+    outputs: string[];
+    component: ComponentType<NodeProps>;
+    panel?: ComponentType<NodeProps>;
+    validate: (data: Data) => boolean;
+    migrate?: (data: Data, from: string) => Data;
+    execute?: (data: Data) => Promise<Data>;
+    setup?: (api: Instance) => void | (() => void);
+};
+export type Theme = "light" | "dark" | "system" | "custom";
+type Slot = ComponentType<{
+    api: Instance;
+    nodeId?: string;
+}>;
+export type TakeFlowConfig = HostConfig & {
+    portalContainer?: HTMLElement;
+    brand?: BrandConfig;
+    theme?: {
+        editor?: Theme;
+        library?: Theme;
+        tokens?: Record<string, string>;
+    };
+    slots?: Partial<Record<"logo" | "headerLeft" | "headerRight" | "toolbar" | "assetPicker" | "subjectPicker" | "modelSelector" | "nodeActions" | "contextMenu" | "loading" | "emptyState" | "errorFallback", Slot>>;
+    extensions?: NodeExtension[];
+    formats?: {
+        name: string;
+        accept: string;
+        decode: (text: string) => unknown;
+        encode: (doc: import("./contracts.js").TakeFlowDocument) => string;
+    }[];
+    shortcuts?: Record<string, (api: Instance) => void>;
+    onReady?: (api: Instance) => void;
+};
+export declare function CanvasPortal({ children }: {
+    children: ReactNode;
+}): React.ReactPortal | null;
+export declare const Context: React.Context<TakeFlowConfig>;
+export declare function TakeFlowProvider({ config, adapters, children, }: {
+    config?: TakeFlowConfig;
+    adapters?: TakeFlowAdapters;
+    children: ReactNode;
+}): React.JSX.Element;
+type Runtime = {
+    api: Instance;
+    config: TakeFlowConfig;
+    models: ModelDescriptor[];
+};
+export declare function useTakeFlow(): Runtime;
+export declare function useSnapshot(api: Instance): {
+    doc?: import("./contracts.js").TakeFlowDocument;
+    error: string;
+    status: string;
+    selection: string[];
+    tasks: Map<string, import("./contracts.js").GenerationTask>;
+};
+export declare function run(api: Instance, action: () => unknown): void;
+export declare class Boundary extends React.Component<{
+    children: ReactNode;
+    fallback?: ReactNode;
+}, {
+    failed: boolean;
+}> {
+    state: {
+        failed: boolean;
+    };
+    static getDerivedStateFromError(): {
+        failed: boolean;
+    };
+    render(): string | number | bigint | boolean | Iterable<React.ReactNode> | Promise<string | number | bigint | boolean | React.ReactPortal | React.ReactElement<unknown, string | React.JSXElementConstructor<any>> | Iterable<React.ReactNode> | null | undefined> | React.JSX.Element | null | undefined;
+}
+export declare function SlotView({ name, nodeId, children, }: {
+    name: keyof NonNullable<TakeFlowConfig["slots"]>;
+    nodeId?: string;
+    children?: ReactNode;
+}): string | number | bigint | boolean | Iterable<React.ReactNode> | Promise<string | number | bigint | boolean | React.ReactPortal | React.ReactElement<unknown, string | React.JSXElementConstructor<any>> | Iterable<React.ReactNode> | null | undefined> | React.JSX.Element | null | undefined;
+export declare function useApi(config: TakeFlowConfig, instance?: Instance): {
+    adapters: TakeFlowAdapters;
+    can: (action?: "generate" | "edit" | "delete") => boolean;
+    on: <K extends keyof import("./core.js").Events>(key: K, fn: (value: import("./core.js").Events[K]) => void) => import("./contracts.js").Unsubscribe;
+    report: (e: unknown) => void;
+    subscribe: (fn: () => void) => import("./contracts.js").Unsubscribe;
+    snapshot: () => {
+        doc?: import("./contracts.js").TakeFlowDocument;
+        error: string;
+        status: string;
+        selection: string[];
+        tasks: Map<string, import("./contracts.js").GenerationTask>;
+    };
+    dispatch: (command: Omit<import("./commands.js").CreateNodeCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").PatchNodeCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").CreateEdgeCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").PatchEdgeCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").DeleteElementsCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").ReconnectEdgeCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").UngroupCommand, "projectId" | "cause" | "commandId"> | Omit<import("./commands.js").RegroupCommand, "projectId" | "cause" | "commandId">, history?: boolean) => void;
+    projects: {
+        create: (d?: import("./contracts.js").TakeFlowDocument) => Promise<string>;
+        open: (id: string) => Promise<void>;
+        save: () => Promise<void>;
+        update: (patch: Partial<Pick<import("./contracts.js").TakeFlowDocument, "name" | "nodes" | "edges" | "viewport" | "metadata" | "extensions" | "assets" | "jobs">>, history?: boolean) => void;
+        list: () => Promise<Pick<import("./contracts.js").TakeFlowDocument, "id" | "name" | "revision">[]>;
+        duplicate: (id: string) => Promise<string>;
+        delete: (id: string, revision: number) => Promise<void>;
+    };
+    nodes: {
+        add: (data?: Data, type?: string, position?: {
+            x: number;
+            y: number;
+        }) => `${string}-${string}-${string}-${string}-${string}`;
+        update: (id: string, data: Data, history?: boolean) => void;
+        remove: (id: string) => void;
+    };
+    selection: {
+        get: () => string[];
+        set: (ids: string[]) => void;
+    };
+    viewport: {
+        fitView: () => void;
+        bind: (fn: () => void) => () => void;
+    };
+    history: {
+        undo: () => void;
+        redo: () => void;
+    };
+    assets: {
+        insert: (asset: import("./contracts.js").Asset) => `${string}-${string}-${string}-${string}-${string}`;
+    };
+    generation: {
+        generate: (id: string, model: ModelDescriptor) => Promise<void>;
+        get: (id: string) => import("./contracts.js").GenerationTask | undefined;
+        resume: (ref: import("./contracts.js").TaskRef) => Promise<void>;
+        cancel: (ref: import("./contracts.js").TaskRef) => Promise<void>;
+    };
+    export: () => string;
+    import: (json: string) => Promise<string>;
+    close(): Promise<void>;
+    destroy(): void;
+};
+export declare function Frame({ runtime, mode, children, header, }: {
+    runtime: Runtime;
+    mode: "editor" | "library";
+    children: ReactNode;
+    header: ReactNode;
+}): React.JSX.Element;
+export type Options = {
+    instance?: Instance;
+    config?: TakeFlowConfig;
+};
+export declare function scope(c: TakeFlowConfig): string;
+export {};
+
+// stage.d.ts
+import { type ReactFlowProps } from "@xyflow/react";
+import type { ReactNode } from "react";
+type Props = ReactFlowProps & {
+    initialViewport?: ReactFlowProps["defaultViewport"];
+    handleNodeContextMenu?: ReactFlowProps["onNodeContextMenu"];
+    isSnapToGrid?: boolean;
+    canEdit: boolean;
+    showEdges?: boolean;
+    expandInteractionLocked?: boolean;
+    expandBlocksSelection?: boolean;
+    referencePicking?: boolean;
+    clipTimelinePicking?: boolean;
+    expandModeActive?: boolean;
+    suspendVirtualization?: boolean;
+    embedded?: boolean;
+};
+export declare function CanvasStage({ children, embedded, connectionRadius, suspendVirtualization, onMoveEnd, onInit, id, nodes, edges, onNodesChange, onEdgesChange, onSelectionChange, onConnect, onConnectStart, onConnectEnd, onBeforeDelete, onReconnect, onNodesDelete, onEdgesDelete, onNodeDragStart, onNodeDrag, onNodeDragStop, onPaneClick, onNodeClick, onSelectionStart, nodeTypes, edgeTypes, defaultEdgeOptions, deleteKeyCode, onlyRenderVisibleElements, initialViewport, isSnapToGrid, handleNodeContextMenu, canEdit, showEdges, expandInteractionLocked, expandBlocksSelection, referencePicking, clipTimelinePicking, expandModeActive, }: Props): import("react").JSX.Element;
+export declare function ProjectGrid<T>({ rows, create, loading, render, className, }: {
+    rows: T[];
+    create: ReactNode;
+    loading?: ReactNode;
+    render: (row: T) => ReactNode;
+    className: string;
+}): import("react").JSX.Element;
+export {};
+
+// styles.d.ts
+declare const styles: string;
+export default styles;
+
+// toolbar.d.ts
+export declare function Tools(): import("react").JSX.Element | null;
+
+// video-capabilities.d.ts
+/**
+ * 视频生成能力表：输入槽位、模式与模型能力矩阵的唯一真相源。
+ *
+ * 画布、聊天参数栏、服务端视频路由和提交前校验都从这里派生，
+ * 避免「模式定义」「参考图上限」「音视频参考开关」散落在多处各写一份而漂移。
+ *
+ * 本文件是纯数据 + 纯函数，不引用任何应用侧模块，宿主接入方可以直接复用。
+ */
+export type VideoCapabilityModeValue = "text-to-video" | "image-to-video" | "multi-image-reference" | "video-to-video" | "video-edit" | "video-extend";
+export type VideoInputMediaKind = "image" | "video" | "audio";
+/** 素材角色词汇与画布 agent 的 video-request-builder 保持一致。 */
+export type VideoInputRole = "first_frame" | "last_frame" | "reference_image" | "reference_video" | "input_video" | "reference_audio";
+export type VideoInputSlot = {
+    id: string;
+    kind: VideoInputMediaKind;
+    role: VideoInputRole;
+    label: string;
+    min: number;
+    max: number;
+    /** 依赖的其它槽位：尾帧必须搭配首帧。 */
+    requires?: string[];
+};
+export type VideoCapabilityMode = {
+    value: VideoCapabilityModeValue;
+    label: string;
+    description?: string;
+    minImages?: number;
+    maxImages?: number;
+    minVideos?: number;
+    maxVideos?: number;
+    maxAudios?: number;
+    supportsFirstLastFrame?: boolean;
+    supportsVideoReference?: boolean;
+    supportsAudioReference?: boolean;
+    /** 该模式可以消费的输入槽位 id。UI 的显隐与提示都从这里派生。 */
+    slots: string[];
+    /** 同一模式内不能同时使用的槽位对。 */
+    mutex?: Array<[string, string]>;
+};
+export type VideoCapabilityProfile = {
+    model: string;
+    protocol?: string;
+    /** 参考图上限（含首尾帧）。 */
+    maxReferenceImages: number;
+    supportsSoundToggle: boolean;
+    slots: VideoInputSlot[];
+    modes: VideoCapabilityMode[];
+};
+/** 宿主可下发的能力覆盖，三级来源里最靠后的一级。 */
+export type VideoCapabilityOverride = Partial<Pick<VideoCapabilityProfile, "maxReferenceImages" | "supportsSoundToggle" | "slots" | "modes">>;
+/**
+ * 解析某个视频模型的能力矩阵。
+ * @param modelId 模型 id（渠道返回的原始 id）
+ * @param protocol 渠道协议，用于判定有声开关等协议级能力
+ * @param override 宿主下发的能力覆盖（设置页 / 服务端目录），优先级最高
+ */
+export declare function videoCapabilities(modelId?: string, protocol?: string, override?: VideoCapabilityOverride): VideoCapabilityProfile;
+/** 参考图上限的便捷读取，避免调用方每次解构整个 profile。 */
+export declare function videoMaxReferenceImages(modelId?: string, protocol?: string): number;
+/** 只关心图片模式的场景（聊天参数栏）：按参考图数量即可判定兼容。 */
+export declare function videoImageModes(modelId?: string, protocol?: string): Array<{
+    value: VideoCapabilityModeValue;
+    label: string;
+    minImages: number;
+    maxImages: number;
+}>;
+export declare function isVideoImageModeCompatible(mode: string, imageCount: number, modelId?: string, protocol?: string): boolean;
+/** 按参考图数量推断图片模式；参考视频 / 音频存在时由调用方另判。 */
+export declare function inferVideoImageMode(imageCount: number, modelId?: string, protocol?: string): VideoCapabilityModeValue;
+export type VideoModeInputCounts = {
+    imageCount: number;
+    videoCount: number;
+    audioCount: number;
+};
+/** 判定兼容所需的最小字段集：VideoCapabilityMode 与宿主下发的模式配置都能直接传入。 */
+export type VideoModeCompatibilityInput = {
+    value: VideoCapabilityModeValue;
+    minImages?: number;
+    maxImages?: number;
+    minVideos?: number;
+    maxVideos?: number;
+    maxAudios?: number;
+    supportsFirstLastFrame?: boolean;
+    supportsVideoReference?: boolean;
+    supportsAudioReference?: boolean;
+};
+/** 模式是否声明了某类输入槽位。UI 显隐与参考点选都从这里派生。 */
+export declare function videoModeHasInputKind(mode: Pick<VideoCapabilityMode, "slots"> | undefined, kind: VideoInputMediaKind): boolean;
+/**
+ * 当前素材数量能不能撑起这个模式。
+ * 图片走 fail-closed（模式没写范围就按 0 算）；音视频只有模式显式声明了能力才放行。
+ */
+export declare function isVideoCapabilityModeCompatible(mode: VideoModeCompatibilityInput, counts: VideoModeInputCounts): boolean;
+/**
+ * 在当前连线兼容的模式里做选择：先保住用户 / 上次习惯，再按素材给默认值。
+ * 两张图且没有视频、音频时默认首尾帧；有参考视频时默认参考生。
+ */
+export declare function pickCompatibleVideoCapabilityMode(modes: readonly VideoModeCompatibilityInput[], counts: VideoModeInputCounts, preferred?: string): VideoCapabilityModeValue | undefined;

@@ -17,7 +17,12 @@ pnpm typecheck
 pnpm test
 pnpm lint
 pnpm build
+pnpm build:examples
+pnpm check:api
+pnpm test:sdk
+pnpm lint:sdk
 pnpm exec playwright install chromium
+pnpm test:pack
 pnpm test:e2e
 ```
 

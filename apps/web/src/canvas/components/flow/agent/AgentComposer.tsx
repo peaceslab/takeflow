@@ -57,7 +57,6 @@ export function AgentComposer({
   draftSkill = null,
   onSelectDraftSkill,
   onClearDraftSkill,
-  projectId,
   createRunOutcomeUnknown = false,
   createRunBlocked = false,
   createRunBlockedMessage,
@@ -92,7 +91,6 @@ export function AgentComposer({
   draftSkill?: DraftSkillSelection | null;
   onSelectDraftSkill?: (skill: DraftSkillSelection) => void;
   onClearDraftSkill?: () => void;
-  projectId?: string | null;
   createRunOutcomeUnknown?: boolean;
   createRunBlocked?: boolean;
   createRunBlockedMessage?: string;
@@ -221,7 +219,6 @@ export function AgentComposer({
             {onUploadAttachmentFile && onSelectLibraryAsset ? (
               <AgentAttachmentMenu
                 disabled={inputDisabled}
-                projectId={projectId}
                 onUploadFile={onUploadAttachmentFile}
                 onSelectAsset={onSelectLibraryAsset}
               />

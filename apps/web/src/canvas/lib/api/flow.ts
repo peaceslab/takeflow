@@ -3,16 +3,24 @@
  */
 
 import { $get, $post, $put, $patch, $delete, type FetchOptions } from "./fetch";
-import type {
-  CreateEdgeCommand,
-  CreateNodeCommand,
-  DeleteElementsCommand,
-  PatchEdgeCommand,
-  PatchNodeCommand,
-  ReconnectEdgeCommand,
-  RegroupCommand,
-  UngroupCommand,
-} from "@canvas/lib/flow/flowCanvasCommands";
+import {
+  isFlowMutationCommand,
+  isFlowOperationCommand,
+  type FlowCommandBatchRequest,
+  type FlowCommandBatchResponse,
+  type FlowMutationCommand,
+  type FlowOperationCommand,
+} from "@takeflow/react/commands";
+export {
+  FLOW_MUTATION_COMMAND_TYPES,
+  FLOW_OPERATION_COMMAND_TYPES,
+  isFlowMutationCommand,
+  isFlowOperationCommand,
+  type FlowCommandBatchRequest,
+  type FlowCommandBatchResponse,
+  type FlowMutationCommand,
+  type FlowOperationCommand,
+} from "@takeflow/react/commands";
 import {
   flowRequestFetchOpts,
   type FlowProjectRequestScope,
@@ -208,58 +216,6 @@ export async function getTaskItems(taskId: string): Promise<{
   }>;
 }> {
   return $get(`/flow/projects/tasks/${taskId}/items`);
-}
-
-export const FLOW_MUTATION_COMMAND_TYPES = [
-  "create_node",
-  "patch_node",
-  "create_edge",
-  "patch_edge",
-] as const;
-
-export const FLOW_OPERATION_COMMAND_TYPES = [
-  "delete_elements",
-  "reconnect_edge",
-  "ungroup",
-  "regroup",
-] as const;
-
-export type FlowMutationCommand =
-  | CreateNodeCommand
-  | PatchNodeCommand
-  | CreateEdgeCommand
-  | PatchEdgeCommand;
-
-export type FlowOperationCommand =
-  | DeleteElementsCommand
-  | ReconnectEdgeCommand
-  | UngroupCommand
-  | RegroupCommand;
-
-export interface FlowCommandBatchRequest<TCommand> {
-  batchId: string;
-  commands: TCommand[];
-}
-
-export interface FlowCommandBatchResponse {
-  batchId: string;
-  applied: {
-    commandIds: string[];
-    nodeIds: string[];
-    edgeIds: string[];
-  };
-}
-
-export function isFlowMutationCommand(
-  command: { type: string },
-): command is FlowMutationCommand {
-  return (FLOW_MUTATION_COMMAND_TYPES as readonly string[]).includes(command.type);
-}
-
-export function isFlowOperationCommand(
-  command: { type: string },
-): command is FlowOperationCommand {
-  return (FLOW_OPERATION_COMMAND_TYPES as readonly string[]).includes(command.type);
 }
 
 function assertMutationCommands(

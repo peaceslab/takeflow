@@ -1,0 +1,12 @@
+{
+  "name": "takeflow-example-vanilla-embed",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../serve.mjs vanilla-embed",
+    "build": "node ../build.mjs vanilla-embed"
+  },
+  "dependencies": {
+    "@takeflow/react": "workspace:*"
+  }
+}

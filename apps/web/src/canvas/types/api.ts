@@ -1,5 +1,6 @@
 import type { ImageResolution } from "@canvas/constants/generation.constants";
 import type { LipVoiceEmotionExt } from "@canvas/lib/lipVoiceEmotion";
+import type { VideoGenerateMode } from "@/lib/video-models";
 
 /**
  * API 提供商类型
@@ -173,15 +174,9 @@ export interface ImageGenerateParams {
 }
 
 /**
- * 视频生成模式
+ * 视频生成模式；以 @/lib/video-models（进而 @takeflow/react）的能力表为唯一来源。
  */
-export type VideoGenerateMode =
-  | "text-to-video"
-  | "image-to-video"
-  | "multi-image-reference"
-  | "video-to-video"
-  | "video-edit"
-  | "video-extend";
+export type { VideoGenerateMode };
 
 /**
  * 视频模式配置
@@ -199,6 +194,10 @@ export interface VideoModeConfig {
   supportsFirstLastFrame?: boolean; // 是否支持首尾帧（在 image-to-video 模式下）
   supportsVideoReference?: boolean; // 是否支持参考视频输入
   supportsAudioReference?: boolean; // 是否支持参考音频输入
+  /** 该模式可消费的输入槽位 id（由能力表下发，UI 显隐与提示从这里派生） */
+  slots?: string[];
+  /** 同一模式内不能同时使用的槽位对 */
+  mutex?: Array<[string, string]>;
 }
 
 /**
@@ -212,6 +211,7 @@ export interface VideoGenerateParams {
   aspectRatio?: string; // 宽高比：16:9、9:16、1:1 等
   inputImages?: string[]; // 参考图片URL数组
   inputVideos?: string[]; // 参考视频URL数组（视频输入模式）
+  inputAudios?: string[]; // 参考音频URL数组（音频驱动 / 配乐参考）
   /** 百度对口型 P：无 inputAudios 时 TTS 音色 voiceId（与后端 BAIDU_LIPSYNC_P_VOICE_IDS 一致） */
   lipSyncVoiceId?: string;
   hasSound?: boolean;

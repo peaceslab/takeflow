@@ -1,0 +1,58 @@
+name: Publish reviewed SDK
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:release && pnpm check:api && pnpm typecheck && pnpm lint && pnpm lint:sdk
+      - run: pnpm test && pnpm test:sdk && pnpm build && pnpm build:examples
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:pack && pnpm test:e2e
+      - run: npm pack --ignore-scripts
+        working-directory: packages/react
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-package
+          path: packages/react/*.tgz
+  publish:
+    needs: verify
+    environment: npm-production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: reviewed-package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Match the reviewed version and publish only its tarball
+        env:
+          VERSION: ${{ inputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]] || exit 1
+          file="takeflow-react-$VERSION.tgz"
+          test -f "$file"
+          case "$VERSION" in
+            *-alpha.*) tag=alpha ;;
+            *-beta.*) tag=beta ;;
+            *) tag=latest ;;
+          esac
+          npm publish "$file" --ignore-scripts --access public --tag "$tag"
+

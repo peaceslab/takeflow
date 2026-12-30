@@ -89,6 +89,8 @@ export type ImageJobInput = {
   quality: ImageQuality;
   count: number;
   references: string[];
+  /** ComfyUI 这类本机协议要带的工作流 JSON。 */
+  workflow?: string;
 };
 
 /** 用一个协议出图。同步协议直接给图，异步协议给任务号。 */
@@ -102,6 +104,7 @@ async function generateImageOnce(protocol: string, input: ImageJobInput) {
     ratio: input.ratio,
     quality: input.quality,
     references: input.references,
+    workflow: input.workflow,
   };
   const count = Math.min(4, Math.max(1, Math.round(input.count) || 1));
   const settled = await Promise.allSettled(Array.from({ length: count }, () => provider.generate(input.auth, request)));

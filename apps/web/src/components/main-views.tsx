@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { CanvasProviders } from "@canvas/providers/CanvasProviders";
 import { Composer } from "./composer";
 import { SettingsPage } from "./settings-page";
 import { ToolsPage } from "./tools-page";
@@ -35,5 +36,9 @@ export function MainViews() {
     return <ToolsPage />;
   }
 
-  return <Composer />;
+  return (
+    <CanvasProviders>
+      <Composer />
+    </CanvasProviders>
+  );
 }

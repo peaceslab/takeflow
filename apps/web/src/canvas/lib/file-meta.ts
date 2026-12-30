@@ -2,13 +2,16 @@ import type { AssetFileType } from '@canvas/types/asset';
 
 export const MAX_UPLOAD_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
+/** 画布上传节点只接受这三类媒体，`file` 类型只用于资产库文档。 */
+export type MediaAssetFileType = Exclude<AssetFileType, 'file'>;
+
 export type MediaMetadata = {
   width?: number;
   height?: number;
   duration?: number;
 };
 
-const EXT_TO_ASSET_TYPE: Record<string, AssetFileType> = {
+const EXT_TO_ASSET_TYPE: Record<string, MediaAssetFileType> = {
   png: 'image',
   jpg: 'image',
   jpeg: 'image',
@@ -35,7 +38,7 @@ const EXT_TO_ASSET_TYPE: Record<string, AssetFileType> = {
   wma: 'audio',
 };
 
-function resolveAssetFileTypeFromName(fileName: string): AssetFileType | null {
+function resolveAssetFileTypeFromName(fileName: string): MediaAssetFileType | null {
   const dot = fileName.lastIndexOf('.');
   if (dot <= 0 || dot === fileName.length - 1) return null;
   const ext = fileName.slice(dot + 1).toLowerCase();
@@ -76,6 +79,19 @@ const EXT_TO_MIME: Record<string, string> = {
   flac: 'audio/flac',
   ogg: 'audio/ogg',
   wma: 'audio/x-ms-wma',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  markdown: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  rtf: 'application/rtf',
 };
 
 function resolveExtension(fileName: string): string | null {
@@ -89,12 +105,18 @@ function shouldFallbackToExtension(mimeType: string): boolean {
   return !mime || mime === 'application/octet-stream' || mime.startsWith('application/octet-stream;');
 }
 
-export function resolveAssetFileType(file: File): AssetFileType | null {
+export function resolveAssetFileType(file: File): MediaAssetFileType | null {
   if (file.type.startsWith('image/')) return 'image';
   if (file.type.startsWith('video/')) return 'video';
   if (file.type.startsWith('audio/')) return 'audio';
   if (!shouldFallbackToExtension(file.type)) return null;
   return resolveAssetFileTypeFromName(file.name);
+}
+
+/** 按文件名的扩展名推断 MIME，推不出来时给 `application/octet-stream`。 */
+export function mimeForFileName(fileName: string): string {
+  const ext = resolveExtension(fileName);
+  return (ext && EXT_TO_MIME[ext]) || 'application/octet-stream';
 }
 
 export function resolveUploadContentType(file: File): string {

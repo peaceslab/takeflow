@@ -21,10 +21,16 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm build:sdk
+      - run: pnpm check:api
+      - run: pnpm lint:sdk
+      - run: pnpm test:sdk
+      - run: pnpm build:examples
       - run: pnpm check:release
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:pack
       - run: pnpm test:e2e

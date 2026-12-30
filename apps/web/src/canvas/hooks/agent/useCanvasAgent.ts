@@ -342,9 +342,10 @@ export function useCanvasAgent(host: CanvasAgentHost) {
   );
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, extraAttachments?: MessageAttachment[]) => {
       const content = text.trim();
-      if (!content || busy || !ready) return;
+      const extra = extraAttachments?.length ? extraAttachments : [];
+      if ((!content && !extra.length) || busy || !ready) return;
       const abort = new AbortController();
       abortRef.current = abort;
       setBusy(true);
@@ -352,6 +353,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
         const selection = await readSelection(getNodes());
         if (abort.signal.aborted) return;
         const userContent = selection.note ? `${content}\n\n画布选中节点：\n${selection.note}` : content;
+        const attachments = [...selection.attachments, ...extra];
         const prior = stateRef.current.messages;
         const userMessage: ConversationMessage = {
           id: newId(),
@@ -359,7 +361,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
           mode: "agent",
           content: userContent,
           createdAt: Date.now(),
-          attachments: selection.attachments.length ? selection.attachments : undefined,
+          attachments: attachments.length ? attachments : undefined,
         };
         const assistantId = newId();
         sourcesRef.current.set(assistantId, selection.sourceIds);

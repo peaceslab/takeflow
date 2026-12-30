@@ -11,7 +11,7 @@
     "start": "next start -H 127.0.0.1",
     "lint": "eslint --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/model-capability.test.ts src/canvas/lib/idb/local-file-range.test.ts"
+    "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/model-capability.test.ts src/lib/video-capabilities.test.ts src/canvas/lib/idb/local-file-range.test.ts"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.120",
@@ -76,7 +76,8 @@
     "yaml": "2.9.0",
     "yet-another-react-lightbox": "3.28.0",
     "zod": "^4.6.5",
-    "zustand": "5.0.11"
+    "zustand": "5.0.11",
+    "@takeflow/react": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

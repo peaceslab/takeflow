@@ -3,7 +3,8 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BrandLogo } from "./brand-logo";
-import { IconCheck, IconChevron } from "./icons";
+import { ModelGuideCard } from "./chat-params-bar";
+import { IconCheck, IconChevron, IconImage } from "./icons";
 import { ParamsChip, ParamsPopover, ParamsSection, RatioMark } from "./params-popover";
 import { IMAGE_COUNTS, IMAGE_RATIOS, specForModel } from "@/lib/image-models";
 import { modelOptions, selectionValue, type ModelOption } from "@/lib/model-catalog";
@@ -37,7 +38,14 @@ export function useModelOptions(capability: ModelOption["model"]["capability"]) 
 
 type MenuKey = "model" | "settings" | null;
 
-export function ImageParamsBar({ upward = true }: { upward?: boolean }) {
+export function ImageParamsBar({
+  upward = true,
+  showEmptyHint = true,
+}: {
+  upward?: boolean;
+  /** 没有可用模型时是否在工具栏内提示；首页改为在输入框下方展示引导卡片。 */
+  showEmptyHint?: boolean;
+}) {
   const { imageParams, setImageParams } = useWorkspace();
   const options = useModelOptions("image");
   const [menu, setMenu] = useState<MenuKey>(null);
@@ -60,6 +68,7 @@ export function ImageParamsBar({ upward = true }: { upward?: boolean }) {
   if (!options) return <span className="inline-block h-8" aria-hidden />;
 
   if (options.length === 0) {
+    if (!showEmptyHint) return null;
     return <span className="px-2 text-[13px] text-amber-300">请先在设置中配置渠道并启用图片模型</span>;
   }
 
@@ -134,6 +143,21 @@ export function ImageParamsBar({ upward = true }: { upward?: boolean }) {
         ) : null}
       </ParamsPopover>
     </div>
+  );
+}
+
+/** 首页在还没有可用图片模型时的醒目引导，宽度跟随输入框。 */
+export function ImageModelGuide() {
+  const { setView } = useWorkspace();
+  const options = useModelOptions("image");
+  if (!options || options.length > 0) return null;
+  return (
+    <ModelGuideCard
+      onAction={() => setView("settings")}
+      icon={<IconImage className="size-[18px]" />}
+      title="还没有可用的图片模型"
+      description="连接一个云端渠道并启用图片模型，就能开始生成图片。"
+    />
   );
 }
 

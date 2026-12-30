@@ -6,6 +6,8 @@
 | 包 | 版本 | 许可证标识 | 用途 |
 | --- | --- | --- | --- |
 | [@playwright/test](https://www.npmjs.com/package/@playwright/test/v/1.66.1) | 1.66.1 | Apache-2.0 | 开发 / 测试 |
+| [esbuild](https://www.npmjs.com/package/esbuild/v/0.25.12) | 0.25.12 | MIT | 开发 / 测试 |
+| [prettier](https://www.npmjs.com/package/prettier/v/3.10.3) | 3.10.3 | MIT | 开发 / 测试 |
 | [@ai-sdk/mcp](https://www.npmjs.com/package/@ai-sdk/mcp/v/2.0.120) | 2.0.120 | Apache-2.0 | 运行 |
 | [@ai-sdk/openai-compatible](https://www.npmjs.com/package/@ai-sdk/openai-compatible/v/3.0.75) | 3.0.75 | Apache-2.0 | 运行 |
 | [@dagrejs/dagre](https://www.npmjs.com/package/@dagrejs/dagre/v/3.0.0) | 3.0.0 | MIT | 运行 |

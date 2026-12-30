@@ -1,5 +1,9 @@
 # 架构与贡献入口
 
+[Studio 与 SDK 的共享边界及验收记录](architecture-upgrade.md) · [宿主集成指南](integration/AI-INTEGRATION.md)
+
+以下为 Studio 数据路径。嵌入 SDK 有独立的项目和文件适配器，不注册 Studio 的全局 fetch 或 Service Worker。
+
 ```mermaid
 flowchart LR
   A[首页与画布] --> B[浏览器 IndexedDB]

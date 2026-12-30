@@ -1,0 +1,45 @@
+{
+  "name": "@takeflow/react",
+  "version": "0.1.0-alpha.1",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "module": "./dist/index.js",
+  "license": "MIT",
+  "sideEffects": [
+    "*.css",
+    "./dist/elements.js"
+  ],
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./core": "./dist/core.js",
+    "./adapters": "./dist/adapters.js",
+    "./embed": "./dist/embed.js",
+    "./library": "./dist/library.js",
+    "./editor": "./dist/editor.js",
+    "./stage": "./dist/stage.js",
+    "./commands": "./dist/commands.js",
+    "./styles.css": "./dist/styles.css",
+    "./elements.js": "./dist/elements.js"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@xyflow/react": "12.10.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

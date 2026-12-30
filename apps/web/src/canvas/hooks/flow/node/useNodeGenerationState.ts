@@ -83,9 +83,9 @@ export type UseNodeGenerationStateParams =
       videoMode: string;
       /** 当前视频提供商 id（用于百度对口型 P：无参考音频时需口播文案） */
       providerId?: string;
-      /** 当前模式是否支持参考视频输入（来自 VideoModeConfig.supportsVideoReference） */
+      /** 当前模式的参考视频能力（由能力表槽位派生；未知时放行，与图片参考一致） */
       supportsVideoReference?: boolean;
-      /** 当前模式是否支持参考音频输入（来自 VideoModeConfig.supportsAudioReference） */
+      /** 当前模式的参考音频能力（由能力表槽位派生；未知时放行，与图片参考一致） */
       supportsAudioReference?: boolean;
     }
   | {
@@ -189,8 +189,9 @@ export function useNodeGenerationState(params: UseNodeGenerationStateParams): No
     const { images, videos, audios, imageNodeIds, videoNodeIds, audioNodeIds, videoDurations, audioDurations } =
       processPredecessorData(completedInputs, {
       collectImages: true,
-      collectVideos: params.kind === "video" && (params.supportsVideoReference !== false),
-      collectAudios: params.kind === "video" && params.supportsAudioReference === true,
+      // 图片 / 视频 / 音频统一用「模式没有明确说不支持就收」：能力未知时不拦，提交前再校验。
+      collectVideos: params.kind === "video" && params.supportsVideoReference !== false,
+      collectAudios: params.kind === "video" && params.supportsAudioReference !== false,
       getNodes: params.getNodes,
       imageOrder: normalizeSavedOrder("data" in params ? params.data?.predecessorImageOrder : undefined),
       videoOrder: normalizeSavedOrder("data" in params ? params.data?.predecessorVideoOrder : undefined),

@@ -1991,7 +1991,6 @@ export function AgentChatPanel({
         draftSkill={composer.selectedSkill}
         onSelectDraftSkill={(skill) => composer.selectSkill(skill)}
         onClearDraftSkill={() => composer.selectSkill(null)}
-        projectId={canvasId}
         onUploadAttachmentFile={async (file) => {
           const result = await composer.addFromUpload({
             file,

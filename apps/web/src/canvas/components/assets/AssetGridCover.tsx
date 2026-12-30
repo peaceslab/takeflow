@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { IconImage, IconMusic, IconVideo } from '@/components/icons';
+import { IconFile, IconImage, IconMusic, IconVideo } from '@/components/icons';
 import { AudioWaveform } from '@canvas/components/flow/AudioWaveform';
 import { assetGridCoverSource } from '@canvas/lib/assets/assetGridCover';
 
@@ -20,7 +20,13 @@ type AssetGridCoverProps = {
 
 function FallbackIcon({ fileType }: { fileType?: string | null }) {
   const Icon =
-    fileType === 'video' ? IconVideo : fileType === 'audio' ? IconMusic : IconImage;
+    fileType === 'image'
+      ? IconImage
+      : fileType === 'video'
+        ? IconVideo
+        : fileType === 'audio'
+          ? IconMusic
+          : IconFile;
   return (
     <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
       <Icon className="h-10 w-10" />

@@ -1,3 +1,22 @@
+import type { VideoCapabilityModeValue } from "@takeflow/react/core";
+import {
+  isVideoImageModeCompatible,
+  inferVideoImageMode,
+  isVideoCapabilityModeCompatible,
+  pickCompatibleVideoCapabilityMode,
+  videoCapabilities,
+  videoImageModes,
+  videoModeHasInputKind,
+  videoMaxReferenceImages as capabilityMaxReferenceImages,
+} from "@takeflow/react/core";
+
+export {
+  videoCapabilities,
+  isVideoCapabilityModeCompatible,
+  pickCompatibleVideoCapabilityMode,
+  videoModeHasInputKind,
+};
+
 export const MINIMAX_H3_MODEL = "minimax-h3";
 export const SEEDANCE_20_MODEL = "seedance-2.0-guanfang";
 export const SEEDANCE_25_MODEL = "seedance-2.5-guanfang";
@@ -63,7 +82,8 @@ export const VIDEO_MODELS: VideoModelSpec[] = [
   },
 ];
 
-export type VideoGenerateMode = "text-to-video" | "image-to-video" | "multi-image-reference";
+/** 视频生成模式；以 @takeflow/react 的能力表为唯一来源。 */
+export type VideoGenerateMode = VideoCapabilityModeValue;
 
 export type VideoGenParams = {
   model: string;
@@ -224,17 +244,48 @@ function genericVideoSpec(id: string): VideoModelSpec {
   };
 }
 
-/** 参考图上限按模型名区分。可灵和 Sora 不能按 9 张通用壳提交。 */
-export function videoMaxReferenceImages(id?: string) {
-  const value = id?.trim().toLowerCase() || "";
-  if (/seedance[-_.]?2[-.](?:5|6)|sd[-_.]?2[-.](?:5|6)/.test(value)) return 30;
-  if (/sora/.test(value)) return 1;
-  if (/kling/.test(value)) return 2;
-  return 9;
+/** 参考图上限来自统一的能力表；可灵和 Sora 不能按 9 张通用壳提交。 */
+export function videoMaxReferenceImages(id?: string, protocol?: string) {
+  return capabilityMaxReferenceImages(id, protocol);
 }
 
 export function videoSupportsSoundToggle(protocol: string, modelId: string) {
-  return protocol === "ark-video" && !/seedance-1/i.test(modelId);
+  return videoCapabilities(modelId, protocol).supportsSoundToggle;
+}
+
+/** 能力表 → 画布模式配置：模式清单、槽位、上限全部由 @takeflow/react 下发。 */
+export type VideoModeDescriptor = {
+  value: VideoGenerateMode;
+  label: string;
+  description?: string;
+  minImages?: number;
+  maxImages?: number;
+  minVideos?: number;
+  maxVideos?: number;
+  maxAudios?: number;
+  supportsFirstLastFrame?: boolean;
+  supportsVideoReference?: boolean;
+  supportsAudioReference?: boolean;
+  slots?: string[];
+  mutex?: Array<[string, string]>;
+};
+
+export function videoModeConfigs(modelId?: string, protocol?: string): VideoModeDescriptor[] {
+  return videoCapabilities(modelId, protocol).modes.map((mode) => ({
+    value: mode.value,
+    label: mode.label,
+    description: mode.description,
+    minImages: mode.minImages,
+    maxImages: mode.maxImages,
+    minVideos: mode.minVideos,
+    maxVideos: mode.maxVideos,
+    maxAudios: mode.maxAudios,
+    supportsFirstLastFrame: mode.supportsFirstLastFrame,
+    supportsVideoReference: mode.supportsVideoReference,
+    supportsAudioReference: mode.supportsAudioReference,
+    slots: mode.slots,
+    mutex: mode.mutex,
+  }));
 }
 
 export function specForVideoModel(id?: string) {
@@ -284,58 +335,46 @@ export function clampVideoParams(
   };
 }
 
+const VIDEO_GENERATE_MODES: readonly VideoGenerateMode[] = [
+  "text-to-video",
+  "image-to-video",
+  "multi-image-reference",
+  "video-to-video",
+  "video-edit",
+  "video-extend",
+];
+
 export function parseVideoGenerateMode(value: unknown): VideoGenerateMode | undefined {
-  return value === "text-to-video" || value === "image-to-video" || value === "multi-image-reference"
-    ? value
+  return typeof value === "string" && (VIDEO_GENERATE_MODES as readonly string[]).includes(value)
+    ? (value as VideoGenerateMode)
     : undefined;
 }
 
-export function videoGenerateModes(modelId?: string): Array<{
+/** 聊天参数栏只有图片数量，因此只暴露文字 / 图片三类模式。 */
+export function videoGenerateModes(modelId?: string, protocol?: string): Array<{
   value: VideoGenerateMode;
   label: string;
   minImages: number;
   maxImages: number;
 }> {
-  const maxImages = videoMaxReferenceImages(modelId);
-  const modes: Array<{
-    value: VideoGenerateMode;
-    label: string;
-    minImages: number;
-    maxImages: number;
-  }> = [
-    { value: "text-to-video", label: "文生视频", minImages: 0, maxImages: 0 },
-    {
-      value: "image-to-video",
-      label: maxImages > 1 ? "首尾帧" : "首帧",
-      minImages: 1,
-      maxImages: Math.min(2, maxImages),
-    },
-  ];
-  if (maxImages > 2) {
-    modes.push({ value: "multi-image-reference", label: "参考图", minImages: 1, maxImages });
-  }
-  return modes;
+  return videoImageModes(modelId, protocol);
 }
 
 export function isVideoGenerateModeCompatible(
   mode: VideoGenerateMode,
   imageCount: number,
   modelId?: string,
+  protocol?: string,
 ) {
-  const spec = videoGenerateModes(modelId).find((item) => item.value === mode);
-  if (!spec) return false;
-  return imageCount >= spec.minImages && imageCount <= spec.maxImages;
+  return isVideoImageModeCompatible(mode, imageCount, modelId, protocol);
 }
 
-export function inferVideoGenerateMode(imageCount: number, modelId?: string): VideoGenerateMode {
-  if (imageCount <= 0) return "text-to-video";
-  if (imageCount <= 2 && isVideoGenerateModeCompatible("image-to-video", imageCount, modelId)) {
-    return "image-to-video";
-  }
-  if (isVideoGenerateModeCompatible("multi-image-reference", imageCount, modelId)) {
-    return "multi-image-reference";
-  }
-  return "image-to-video";
+export function inferVideoGenerateMode(
+  imageCount: number,
+  modelId?: string,
+  protocol?: string,
+): VideoGenerateMode {
+  return inferVideoImageMode(imageCount, modelId, protocol);
 }
 
 /** 优先沿用用户上次选择；当前素材撑不住时，再按参考图数量给默认模式。 */
@@ -343,8 +382,9 @@ export function resolveVideoGenerateMode(
   preferred: unknown,
   imageCount: number,
   modelId?: string,
+  protocol?: string,
 ): VideoGenerateMode {
   const mode = parseVideoGenerateMode(preferred);
-  if (mode && isVideoGenerateModeCompatible(mode, imageCount, modelId)) return mode;
-  return inferVideoGenerateMode(imageCount, modelId);
+  if (mode && isVideoGenerateModeCompatible(mode, imageCount, modelId, protocol)) return mode;
+  return inferVideoGenerateMode(imageCount, modelId, protocol);
 }

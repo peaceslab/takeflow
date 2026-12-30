@@ -9,6 +9,7 @@ for (const dir of [root, join(root, "apps/web")]) {
   const pkg = json(join(dir, "package.json"));
   for (const section of ["dependencies", "devDependencies"]) {
     for (const name of Object.keys(pkg[section] || {}).sort()) {
+      if (name.startsWith("@takeflow/")) continue;
       const dep = json(join(dir, "node_modules", name, "package.json"));
       if (!dep.license) throw new Error("Missing license metadata for " + name);
       const url = "https://www.npmjs.com/package/" + name + "/v/" + dep.version;

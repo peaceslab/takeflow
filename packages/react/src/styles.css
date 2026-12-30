@@ -1,0 +1,190 @@
+.tf-sdk {
+  --tf-bg: #f5f6fa;
+  --tf-card: #fff;
+  --tf-text: #172033;
+  --tf-muted: #64748b;
+  --tf-border: #dbe1ea;
+  --tf-accent: #375cec;
+  --tf-grid: #bac4d4;
+  --tf-radius: 12px;
+  --tf-shadow: 0 5px 18px #101a3010;
+  --tf-font: system-ui, sans-serif;
+  --tf-node: var(--tf-card);
+  --tf-sidebar: var(--tf-card);
+  --tf-toolbar: var(--tf-card);
+  --tf-button: var(--tf-card);
+  --tf-input: var(--tf-bg);
+  --tf-popup: var(--tf-card);
+  --tf-menu: var(--tf-popup);
+  --tf-hover: var(--tf-border);
+  --tf-selected: var(--tf-accent);
+  --tf-edge: var(--tf-muted);
+  --tf-minimap: var(--tf-card);
+  --tf-scrollbar: var(--tf-muted);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  min-height: 320px;
+  overflow: hidden;
+  color: var(--tf-text);
+  background: var(--tf-bg);
+  font: 14px/1.5 var(--tf-font);
+  outline: none;
+  color-scheme: light;
+}
+.tf-sdk[data-theme="dark"] {
+  --tf-bg: #101219;
+  --tf-card: #1c202b;
+  --tf-text: #eef2ff;
+  --tf-muted: #a3acc1;
+  --tf-border: #34394a;
+  --tf-grid: #444b5c;
+  --tf-accent: #536ef7;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  .tf-sdk[data-theme="system"] {
+    --tf-bg: #101219;
+    --tf-card: #1c202b;
+    --tf-text: #eef2ff;
+    --tf-muted: #a3acc1;
+    --tf-border: #34394a;
+    --tf-grid: #444b5c;
+    color-scheme: dark;
+  }
+}
+.tf-sdk * {
+  box-sizing: border-box;
+  scrollbar-color: var(--tf-scrollbar) transparent;
+}
+.tf-sdk :is(header, nav, aside) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--tf-toolbar);
+  border-bottom: 1px solid var(--tf-border);
+}
+.tf-sdk aside {
+  background: var(--tf-sidebar);
+}
+.tf-sdk header img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.tf-sdk header strong {
+  margin-right: 12px;
+}
+.tf-sdk small,
+.tf-sdk p {
+  color: var(--tf-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tf-sdk :is(input, button, textarea, select, label) {
+  font: inherit;
+  color: inherit;
+  padding: 6px 11px;
+  border-radius: calc(var(--tf-radius) * 0.65);
+  background: var(--tf-input);
+  border: 1px solid var(--tf-border);
+  max-width: 100%;
+}
+.tf-sdk :is(button, label) {
+  cursor: pointer;
+  background: var(--tf-button);
+}
+.tf-sdk button:hover {
+  border-color: var(--tf-accent);
+  background: var(--tf-hover);
+}
+.tf-sdk button.tf-primary {
+  background: var(--tf-accent);
+  color: white;
+}
+.tf-sdk .tf-board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  --xy-edge-stroke: var(--tf-edge);
+  --xy-minimap-background-color: var(--tf-minimap);
+  --xy-controls-button-background-color: var(--tf-button);
+  --xy-controls-button-color: var(--tf-text);
+}
+.tf-sdk .tf-scroll-area {
+  padding: 24px;
+  overflow: auto;
+}
+.tf-sdk .tf-projects {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
+}
+.tf-sdk :is(article, .tf-create, .tf-menu) {
+  background: var(--tf-card);
+  padding: 14px;
+  border: 1px solid var(--tf-border);
+  border-radius: var(--tf-radius);
+  box-shadow: var(--tf-shadow);
+}
+.tf-sdk .tf-create {
+  border-style: dashed;
+  min-height: 145px;
+  color: var(--tf-text);
+}
+.tf-sdk .tf-projects article button:first-child {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  margin-bottom: 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tf-sdk .tf-node {
+  width: 264px;
+  background: var(--tf-node);
+}
+.tf-sdk .selected .tf-node {
+  border-color: var(--tf-selected);
+}
+.tf-sdk .tf-node :is(img, video, audio, textarea, select, label) {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  max-height: 210px;
+  object-fit: contain;
+}
+.tf-sdk .tf-node textarea {
+  resize: vertical;
+  min-height: 78px;
+}
+.tf-sdk .tf-menu {
+  position: absolute;
+  top: 25%;
+  left: 40%;
+  z-index: 8;
+  background: var(--tf-menu);
+}
+.tf-sdk output {
+  padding: 8px;
+  background: var(--tf-popup);
+}
+.tf-sdk .react-flow__handle {
+  width: 11px;
+  height: 11px;
+  background: var(--tf-accent);
+}
+.tf-sdk.tf-portal {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  isolation: auto;
+}
+.tf-sdk aside {
+  max-height: 160px;
+  overflow: auto;
+}

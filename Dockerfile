@@ -4,6 +4,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@10.33.2
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/package.json
+COPY packages/react packages/react
+COPY LICENSE llms.txt ./
+COPY scripts/integration-assets.mjs scripts/
+COPY docs/ docs/
+COPY examples/ examples/
 RUN pnpm install --frozen-lockfile
 COPY apps/web/ apps/web/
 RUN pnpm build

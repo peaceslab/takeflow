@@ -1,4 +1,5 @@
 import { CHANNELS, CLOUD_CHANNEL_IDS, type CloudChannelId } from "./channels";
+import { COMFYUI_DEFAULT_BASE_URL, normalizeComfyWorkflows, type ComfyuiWorkflow } from "./comfyui";
 import { normalizeCustomChannels, type CustomChannel } from "./custom-channels";
 import { MANJU_ORIGIN } from "./manju";
 import { normalizeCatalog, type CatalogModel } from "./model-catalog";
@@ -14,6 +15,8 @@ export type { CloudChannelId } from "./channels";
 export type CloudChannelSettings = {
   baseUrl: string;
   apiKey: string;
+  /** 渠道级开关，关闭后它的模型不再出现在模型选择里，但密钥保留。 */
+  enabled: boolean;
   models: CatalogModel[];
 };
 
@@ -23,8 +26,17 @@ export type OllamaSettings = {
   lastOkAt?: number;
 };
 
+export type ComfyuiSettings = {
+  baseUrl: string;
+  /** 每条工作流就是模型选择里的一个条目，由用户自己贴 JSON 并标记类型。 */
+  workflows: ComfyuiWorkflow[];
+  lastOkAt?: number;
+  version?: string;
+};
+
 export type ChannelSettingsState = Record<CloudChannelId, CloudChannelSettings> & {
   ollama: OllamaSettings;
+  comfyui: ComfyuiSettings;
   custom: CustomChannel[];
 };
 
@@ -35,7 +47,10 @@ function defaultBaseUrl(id: CloudChannelId) {
 
 function cloudDefaults() {
   return Object.fromEntries(
-    CLOUD_CHANNEL_IDS.map((id) => [id, { baseUrl: defaultBaseUrl(id), apiKey: "", models: normalizeCatalog(undefined, id) }]),
+    CLOUD_CHANNEL_IDS.map((id) => [
+      id,
+      { baseUrl: defaultBaseUrl(id), apiKey: "", enabled: true, models: normalizeCatalog(undefined, id) },
+    ]),
   ) as Record<CloudChannelId, CloudChannelSettings>;
 }
 
@@ -45,6 +60,10 @@ export const DEFAULT_SETTINGS: ChannelSettingsState = {
     baseUrl: OLLAMA_DEFAULT_BASE_URL,
     models: [],
   },
+  comfyui: {
+    baseUrl: COMFYUI_DEFAULT_BASE_URL,
+    workflows: [],
+  },
   custom: [],
 };
 
@@ -52,6 +71,7 @@ function normalizeCloud(raw: Partial<CloudChannelSettings> | undefined, id: Clou
   return {
     baseUrl: raw?.baseUrl?.trim() || DEFAULT_SETTINGS[id].baseUrl,
     apiKey: raw?.apiKey || "",
+    enabled: raw?.enabled !== false,
     models: normalizeCatalog(raw?.models, id),
   };
 }
@@ -67,6 +87,14 @@ function normalizeChannelSettings(raw: unknown): ChannelSettingsState {
   if (!ollama.baseUrl.trim()) {
     ollama.baseUrl = DEFAULT_SETTINGS.ollama.baseUrl;
   }
+  const comfyui = {
+    ...DEFAULT_SETTINGS.comfyui,
+    ...parsed.comfyui,
+    workflows: normalizeComfyWorkflows(parsed.comfyui?.workflows),
+  };
+  if (!comfyui.baseUrl.trim()) {
+    comfyui.baseUrl = DEFAULT_SETTINGS.comfyui.baseUrl;
+  }
   const cloud = Object.fromEntries(CLOUD_CHANNEL_IDS.map((id) => [id, normalizeCloud(parsed[id], id)])) as Record<
     CloudChannelId,
     CloudChannelSettings
@@ -74,6 +102,7 @@ function normalizeChannelSettings(raw: unknown): ChannelSettingsState {
   return {
     ...cloud,
     ollama,
+    comfyui,
     custom: normalizeCustomChannels(parsed.custom),
   };
 }
@@ -97,6 +126,23 @@ export function saveChannelSettings(next: ChannelSettingsState) {
 
 export function ollamaReady(settings: ChannelSettingsState = loadChannelSettings()) {
   return settings.ollama.models.length > 0 || Boolean(settings.ollama.lastOkAt);
+}
+
+/** 记录一次成功的 Ollama 连接：写入本地模型列表和连接时间。 */
+export function markOllamaConnected(
+  settings: ChannelSettingsState,
+  models: OllamaLocalModel[],
+): ChannelSettingsState {
+  return { ...settings, ollama: { ...settings.ollama, models, lastOkAt: Date.now() } };
+}
+
+export function comfyuiReady(settings: ChannelSettingsState = loadChannelSettings()) {
+  return settings.comfyui.workflows.some((workflow) => Boolean(workflow.name.trim() && workflow.json.trim()));
+}
+
+/** 记录一次成功的 ComfyUI 连接：写入版本号和连接时间。 */
+export function markComfyuiConnected(settings: ChannelSettingsState, version?: string): ChannelSettingsState {
+  return { ...settings, comfyui: { ...settings.comfyui, lastOkAt: Date.now(), version: version || undefined } };
 }
 
 export function manjuReady(settings: ChannelSettingsState = loadChannelSettings()) {

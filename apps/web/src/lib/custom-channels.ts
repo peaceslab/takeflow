@@ -5,6 +5,8 @@ export type CustomChannel = {
   name: string;
   baseUrl: string;
   apiKey: string;
+  /** 渠道级开关，关闭后它的模型不再出现在模型选择里，但密钥保留。 */
+  enabled: boolean;
   models: CatalogModel[];
 };
 
@@ -18,6 +20,7 @@ export function createCustomChannel(): CustomChannel {
     name: "自定义渠道",
     baseUrl: "",
     apiKey: "",
+    enabled: true,
     models: [],
   };
 }
@@ -51,6 +54,7 @@ function normalizeCustomChannel(raw: unknown): CustomChannel | null {
     name: cleanName(rec.name),
     baseUrl: typeof rec.baseUrl === "string" ? rec.baseUrl.trim() : "",
     apiKey: typeof rec.apiKey === "string" ? rec.apiKey : "",
+    enabled: rec.enabled !== false,
     models: normalizeCatalog(rec.models, id, "chat"),
   };
 }

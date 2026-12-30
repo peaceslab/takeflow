@@ -1,0 +1,14 @@
+{
+  "name": "takeflow-example-react-basic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../serve.mjs react-basic",
+    "build": "node ../build.mjs react-basic"
+  },
+  "dependencies": {
+    "@takeflow/react": "workspace:*",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  }
+}

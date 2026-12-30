@@ -1,0 +1,699 @@
+openapi: 3.1.0
+info:
+  title: TakeFlow Host
+  version: 1.0.0
+security:
+  - bearer: []
+paths:
+  /models:
+    get:
+      summary: Available models with capabilities
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Model"
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /tasks:
+    post:
+      summary: Submit once per provider and key
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Request"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      summary: Resolve receipt
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      summary: Request cancellation
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Success
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /projects:
+    get:
+      summary: Visible projects
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Summary"
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /projects/{id}:
+    get:
+      summary: Load project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      summary: Compare revision and return next revision
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Document"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: integer
+                minimum: 1
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      summary: Delete project only
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Success
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /assets:
+    get:
+      summary: List Asset
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Asset"
+                  cursor:
+                    type: string
+                required:
+                  - items
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      summary: Upsert Asset
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Asset"
+      responses:
+        "204":
+          description: Success
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      summary: Upload asset
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+                - file
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /subjects:
+    get:
+      summary: List Subject
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Subject"
+                  cursor:
+                    type: string
+                required:
+                  - items
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      summary: Upsert Subject
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Subject"
+      responses:
+        "204":
+          description: Success
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /prompts:
+    get:
+      summary: List Prompt
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Prompt"
+                  cursor:
+                    type: string
+                required:
+                  - items
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /assets/resolve:
+    get:
+      summary: Resolve short-lived address
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: thumbnail
+          in: query
+          required: true
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: string
+        default:
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    Model:
+      type: object
+      properties:
+        id:
+          type: string
+        providerId:
+          type: string
+        name:
+          type: string
+        kind:
+          enum:
+            - image
+            - text
+            - video
+            - audio
+        capabilities:
+          type: object
+        parameters:
+          type: object
+        defaults:
+          type: object
+        enabled:
+          type: boolean
+        price:
+          type: string
+      required:
+        - id
+        - providerId
+        - name
+        - kind
+        - capabilities
+    Asset:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+      required:
+        - id
+        - name
+        - kind
+    Subject:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        voiceId:
+          type: string
+        attributes:
+          type: object
+        description:
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - images
+    Prompt:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        text:
+          type: string
+      required:
+        - id
+        - name
+        - text
+    Request:
+      type: object
+      properties:
+        nodeId:
+          type: string
+        projectId:
+          type: string
+        providerId:
+          type: string
+        kind:
+          enum: [text, image, video, audio]
+        modelId:
+          type: string
+        idempotencyKey:
+          type: string
+        prompt:
+          type: string
+        parameters:
+          type: object
+        references:
+          type: array
+          items:
+            type: string
+      required:
+        - nodeId
+        - projectId
+        - providerId
+        - kind
+        - modelId
+        - idempotencyKey
+        - prompt
+        - parameters
+        - references
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          enum:
+            - queued
+            - running
+            - succeeded
+            - failed
+            - cancelled
+        progress:
+          type: number
+        text:
+          type: string
+        asset:
+          $ref: "#/components/schemas/Asset"
+      required:
+        - id
+        - status
+    Summary:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        revision:
+          type: integer
+          minimum: 0
+      required:
+        - id
+        - name
+        - revision
+    Document:
+      allOf:
+        - $ref: "#/components/schemas/Summary"
+        - type: object
+          properties:
+            schemaVersion:
+              const: 1
+            nodes:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  type:
+                    type: string
+                  data:
+                    type: object
+                  position:
+                    type: object
+                    properties:
+                      x:
+                        type: number
+                      y:
+                        type: number
+                    required:
+                      - x
+                      - y
+                required:
+                  - id
+                  - type
+                  - data
+                  - position
+            edges:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  source:
+                    type: string
+                  target:
+                    type: string
+                required:
+                  - id
+                  - source
+                  - target
+            assets:
+              type: array
+              items:
+                $ref: "#/components/schemas/Asset"
+            viewport:
+              type: object
+              properties:
+                x:
+                  type: number
+                y:
+                  type: number
+                zoom:
+                  type: number
+              required:
+                - x
+                - y
+                - zoom
+            metadata:
+              type: object
+            jobs:
+              type: array
+              items:
+                type: object
+                properties:
+                  nodeId:
+                    type: string
+                  idempotencyKey:
+                    type: string
+                  providerId:
+                    type: string
+                  taskId:
+                    type: string
+                required:
+                  - nodeId
+                  - idempotencyKey
+                  - providerId
+            extensions:
+              type: object
+          required:
+            - schemaVersion
+            - nodes
+            - edges
+            - assets
+            - viewport
+            - metadata
+            - jobs
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+        - code
+        - message

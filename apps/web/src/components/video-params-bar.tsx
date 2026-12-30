@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ModelGuideCard } from "./chat-params-bar";
+import { IconVideo } from "./icons";
 import { FloatMenu, useModelOptions } from "./image-params-bar";
 import { ParamsChip, ParamsPopover, ParamsSection, RatioMark } from "./params-popover";
 import { selectionValue } from "@/lib/model-catalog";
@@ -18,12 +20,30 @@ import {
 
 type MenuKey = "model" | "settings" | null;
 
+/** 首页在还没有可用视频模型时的醒目引导，宽度跟随输入框。 */
+export function VideoModelGuide() {
+  const { setView } = useWorkspace();
+  const options = useModelOptions("video");
+  if (!options || options.length > 0) return null;
+  return (
+    <ModelGuideCard
+      onAction={() => setView("settings")}
+      icon={<IconVideo className="size-[18px]" />}
+      title="还没有可用的视频模型"
+      description="连接一个云端渠道并启用视频模型，就能开始生成视频。"
+    />
+  );
+}
+
 export function VideoParamsBar({
   upward = true,
   imageCount = 0,
+  showEmptyHint = true,
 }: {
   upward?: boolean;
   imageCount?: number;
+  /** 没有可用模型时是否在工具栏内提示；首页改为在输入框下方展示引导卡片。 */
+  showEmptyHint?: boolean;
 }) {
   const { videoParams, setVideoParams } = useWorkspace();
   const options = useModelOptions("video");
@@ -53,6 +73,7 @@ export function VideoParamsBar({
   if (!options) return <span className="inline-block h-8" aria-hidden />;
 
   if (options.length === 0) {
+    if (!showEmptyHint) return null;
     return <span className="px-2 text-[13px] text-amber-300">请先在设置中配置渠道并启用视频模型</span>;
   }
 

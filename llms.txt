@@ -1,0 +1,11 @@
+# TakeFlow
+
+> Studio is the local workstation. The React SDK is an unpublished integration preview. Extensions run as trusted host code.
+
+- [AI integration](docs/integration/AI-INTEGRATION.md)
+- [Quick start](docs/integration/quick-start.md)
+- [Adapters](docs/integration/host-adapters.md)
+- [OpenAPI 3.1](docs/openapi/takeflow-host.yaml)
+- [Migration](docs/integration/migration.md)
+- [Host example](examples/custom-platform/app.jsx)
+- [Current gaps](docs/architecture-upgrade.md)

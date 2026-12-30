@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ProjectGrid } from "@takeflow/react/stage";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { IconBack, IconSearch, IconSortAsc, IconSortDesc } from "@/components/icons";
+import {
+  IconBack,
+  IconSearch,
+  IconSortAsc,
+  IconSortDesc,
+} from "@/components/icons";
 import { Link } from "@canvas/i18n/navigation";
 import {
   isFlowFolderUuid,
@@ -62,20 +74,29 @@ export function CanvasLibrary() {
   const { data: folderMeta } = useFlowFolder(folderId);
   const { data: foldersInView = [] } = useFlowFolders(folderId, true);
 
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, error } =
-    useInfiniteFlowLibrary(
-      PAGE_SIZE,
-      folderId ?? "root",
-      "all",
-      debouncedSearch,
-      "all",
-      false,
-      sort.sortBy,
-      sort.sortDir,
-      Boolean(userId),
-    );
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isPending,
+    error,
+  } = useInfiniteFlowLibrary(
+    PAGE_SIZE,
+    folderId ?? "root",
+    "all",
+    debouncedSearch,
+    "all",
+    false,
+    sort.sortBy,
+    sort.sortDir,
+    Boolean(userId),
+  );
 
-  const rows = useMemo(() => data?.pages.flatMap((page) => page.data) ?? [], [data]);
+  const rows = useMemo(
+    () => data?.pages.flatMap((page) => page.data) ?? [],
+    [data],
+  );
   const isEmpty = !isPending && rows.length === 0;
 
   useEffect(() => {
@@ -104,10 +125,16 @@ export function CanvasLibrary() {
           <div className="flex min-w-0 items-center gap-2 text-base">
             {folderId ? (
               <>
-                <Link href="/flow" className="text-muted-foreground hover:text-foreground" aria-label={t("flow.back")}>
+                <Link
+                  href="/flow"
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label={t("flow.back")}
+                >
                   <IconBack className="h-5 w-5" />
                 </Link>
-                <span className="truncate text-foreground">{folderMeta?.name ?? ""}</span>
+                <span className="truncate text-foreground">
+                  {folderMeta?.name ?? ""}
+                </span>
               </>
             ) : (
               <h1 className="text-xl font-medium text-zinc-100">画布</h1>
@@ -127,7 +154,9 @@ export function CanvasLibrary() {
             </div>
             <Select
               value={sort.sortBy}
-              onValueChange={(value) => changeSort({ ...sort, sortBy: value as FlowLibrarySortBy })}
+              onValueChange={(value) =>
+                changeSort({ ...sort, sortBy: value as FlowLibrarySortBy })
+              }
             >
               <SelectTrigger
                 className="h-9 w-36 rounded-lg border-white/10 bg-white/5 focus-visible:ring-0"
@@ -137,15 +166,26 @@ export function CanvasLibrary() {
               </SelectTrigger>
               <SelectContent align="end" className="rounded-lg">
                 <SelectItem value="name">{t("flow.sortByName")}</SelectItem>
-                <SelectItem value="created_at">{t("flow.sortByCreated")}</SelectItem>
-                <SelectItem value="updated_at">{t("flow.sortByUpdated")}</SelectItem>
+                <SelectItem value="created_at">
+                  {t("flow.sortByCreated")}
+                </SelectItem>
+                <SelectItem value="updated_at">
+                  {t("flow.sortByUpdated")}
+                </SelectItem>
               </SelectContent>
             </Select>
             <button
               type="button"
               className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-input/80 text-foreground hover:bg-input"
-              title={sort.sortDir === "asc" ? t("flow.sortAsc") : t("flow.sortDesc")}
-              onClick={() => changeSort({ ...sort, sortDir: sort.sortDir === "asc" ? "desc" : "asc" })}
+              title={
+                sort.sortDir === "asc" ? t("flow.sortAsc") : t("flow.sortDesc")
+              }
+              onClick={() =>
+                changeSort({
+                  ...sort,
+                  sortDir: sort.sortDir === "asc" ? "desc" : "asc",
+                })
+              }
             >
               {sort.sortDir === "asc" ? (
                 <IconSortAsc className="h-4 w-4" />
@@ -154,7 +194,10 @@ export function CanvasLibrary() {
               )}
             </button>
             {folderId ? null : (
-              <CreateFolderToolbarButton hideEmptyFoldersActive={false} onTurnOffHideEmptyFolders={() => {}} />
+              <CreateFolderToolbarButton
+                hideEmptyFoldersActive={false}
+                onTurnOffHideEmptyFolders={() => {}}
+              />
             )}
           </div>
         </div>
@@ -165,30 +208,43 @@ export function CanvasLibrary() {
           </div>
         ) : null}
 
-        <div className="flex flex-wrap gap-3">
-          <CreateFlowProjectCard href={newCanvasHref} />
-          {isPending && rows.length === 0
-            ? Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-[140px] w-[250px] rounded-xl bg-white/10" />
-              ))
-            : rows.map((row) =>
-                row.kind === "folder" ? (
-                  <FlowFolderCard key={`folder-${row.item.id}`} folder={row.item} enableDelete />
-                ) : (
-                  <FlowProjectCard
-                    key={`project-${row.item.id}`}
-                    project={row.item}
-                    enableDelete
-                    enableRename
-                    foldersForMove={foldersInView}
+        <ProjectGrid
+          rows={rows}
+          className="flex flex-wrap gap-3"
+          create={<CreateFlowProjectCard href={newCanvasHref} />}
+          loading={
+            isPending && rows.length === 0
+              ? Array.from({ length: 4 }).map((_, index) => (
+                  <Skeleton
+                    key={index}
+                    className="h-[140px] w-[250px] rounded-xl bg-white/10"
                   />
-                ),
-              )}
-        </div>
-
+                ))
+              : undefined
+          }
+          render={(row) =>
+            row.kind === "folder" ? (
+              <FlowFolderCard
+                key={`folder-${row.item.id}`}
+                folder={row.item}
+                enableDelete
+              />
+            ) : (
+              <FlowProjectCard
+                key={`project-${row.item.id}`}
+                project={row.item}
+                enableDelete
+                enableRename
+                foldersForMove={foldersInView}
+              />
+            )
+          }
+        />
         {isEmpty ? (
           <div className="py-10 text-center text-sm text-muted-foreground">
-            {debouncedSearch ? t("flow.noMatch") : "点击「新建画布」，或回到创作页打开示例"}
+            {debouncedSearch
+              ? t("flow.noMatch")
+              : "点击「新建画布」，或回到创作页打开示例"}
           </div>
         ) : null}
 

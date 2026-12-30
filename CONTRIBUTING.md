@@ -21,11 +21,16 @@ pnpm typecheck
 pnpm test
 pnpm lint
 pnpm build
+pnpm build:examples
+pnpm check:api
+pnpm lint:sdk
+pnpm test:sdk
 pnpm exec playwright install chromium
+pnpm test:pack
 pnpm test:e2e
 ```
 
-ESLint 检查要求零警告。更改直接依赖后运行 `pnpm notices`，核对许可证清单。浏览器测试会启动单独的服务，请预留 3479 端口。
+ESLint 检查要求零警告。更改直接依赖后运行 `pnpm notices`，核对许可证清单。浏览器测试会启动单独的服务，请预留 3479、3480 和 3482 端口。
 
 ## 品牌资源
 

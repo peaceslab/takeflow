@@ -1,7 +1,8 @@
 import { MEDIA_PROTOCOLS, type AudioProtocolId, type ImageProtocolId, type VideoProtocolId } from "@/providers/protocols";
 import { CHANNELS, CLOUD_CHANNEL_IDS, channelPresets, isCloudChannel } from "./channels";
+import { COMFYUI_API_KEY } from "./comfyui";
 import { capabilityFromModelMeta, guessCapability, type ModelCapability } from "./model-capability";
-import type { ChannelSettingsState } from "./settings-store";
+import type { ChannelSettingsState, CloudChannelId, CloudChannelSettings } from "./settings-store";
 
 export type { ModelCapability };
 export { guessCapability };
@@ -217,8 +218,8 @@ export function mergeFetchedModels(
       name: item.id,
       capability,
       protocol: defaultProtocol(channelId, capability, item.id),
-      // 图片、视频、音频拉下来就能在对应节点里选；对话模型仍默认关闭，避免列表一下子铺满。
-      enabled: capability !== "chat",
+      // 拉下来的模型一律默认关闭，由用户按需开启，避免列表一下子铺满。
+      enabled: false,
       source: "fetched",
     });
     added += 1;
@@ -270,7 +271,10 @@ export type CatalogChannel = {
   name: string;
   baseUrl: string;
   apiKey: string;
+  /** 是否填好了连接信息。 */
   ready: boolean;
+  /** 渠道级开关。关闭后它的模型不参与模型选择。 */
+  enabled: boolean;
   models: CatalogModel[];
 };
 
@@ -282,6 +286,7 @@ export function catalogChannels(settings: ChannelSettingsState): CatalogChannel[
       baseUrl: settings[id].baseUrl,
       apiKey: settings[id].apiKey,
       ready: Boolean(settings[id].apiKey.trim()),
+      enabled: settings[id].enabled !== false,
       models: settings[id].models,
     })),
     ...settings.custom.map((channel) => ({
@@ -290,6 +295,7 @@ export function catalogChannels(settings: ChannelSettingsState): CatalogChannel[
       baseUrl: channel.baseUrl,
       apiKey: channel.apiKey,
       ready: Boolean(channel.apiKey.trim() && channel.baseUrl.trim()),
+      enabled: channel.enabled !== false,
       models: channel.models,
     })),
   ];
@@ -313,12 +319,12 @@ export function parseSelection(value: string) {
 }
 
 /**
- * 节点只按用途筛选：已配置渠道里启用的、用途相符的模型。
+ * 节点只按用途筛选：已配置且已启用的渠道里、已启用的、用途相符的模型。
  * 未分类（unknown）的模型也带出来排在后面，避免名字猜不中时被彻底藏起来，让用户能手动确认用途。
  */
 export function modelOptions(settings: ChannelSettingsState, capability: ModelCapability): ModelOption[] {
-  return catalogChannels(settings).flatMap((channel) =>
-    channel.ready
+  const fromChannels = catalogChannels(settings).flatMap((channel) =>
+    channel.ready && channel.enabled
       ? channel.models
           .filter((model) => model.enabled && (model.capability === capability || model.capability === "unknown"))
           .sort((a, b) => Number(a.capability === "unknown") - Number(b.capability === "unknown"))
@@ -330,6 +336,29 @@ export function modelOptions(settings: ChannelSettingsState, capability: ModelCa
           }))
       : [],
   );
+  return [...fromChannels, ...comfyuiOptions(settings, capability)];
+}
+
+/** ComfyUI 的每条工作流在设置里管理，这里把它们当成图片 / 视频模型带进模型选择。 */
+function comfyuiOptions(settings: ChannelSettingsState, capability: ModelCapability): ModelOption[] {
+  if (capability !== "image" && capability !== "video") return [];
+  if (!settings.comfyui.baseUrl.trim()) return [];
+  return settings.comfyui.workflows
+    .filter((workflow) => workflow.capability === capability && workflow.name.trim() && workflow.json.trim())
+    .map((workflow): ModelOption => ({
+      value: selectionValue("comfyui", workflow.id),
+      channelId: "comfyui",
+      channelName: "ComfyUI",
+      model: {
+        id: workflow.id,
+        name: workflow.name,
+        capability: workflow.capability,
+        protocol: workflow.capability === "video" ? "comfyui-video" : "comfyui-image",
+        enabled: true,
+        source: "manual",
+        note: workflow.note,
+      },
+    }));
 }
 
 export function findCatalogModel(settings: ChannelSettingsState, channelId: string, modelId: string) {
@@ -343,6 +372,8 @@ export type ModelTarget = {
   protocol: ModelProtocol;
   baseUrl: string;
   apiKey: string;
+  /** ComfyUI 这类本机协议要带的工作流 JSON。 */
+  workflow?: string;
 };
 
 export function resolveModelTarget(
@@ -351,6 +382,7 @@ export function resolveModelTarget(
   channelId: string,
   modelId: string,
 ): { ok: true; target: ModelTarget } | { ok: false; error: string } {
+  if (channelId === "comfyui") return resolveComfyuiTarget(settings, capability, modelId);
   const { channel, model } = findCatalogModel(settings, channelId, modelId);
   if (!channel) return { ok: false, error: "模型原来使用的渠道已不存在，请重新选择模型。" };
   if (!channel.apiKey.trim()) {
@@ -358,6 +390,9 @@ export function resolveModelTarget(
   }
   if (!channel.baseUrl.trim()) {
     return { ok: false, error: `${channel.name} 还没有填写服务地址，请先到设置里填写。` };
+  }
+  if (!channel.enabled) {
+    return { ok: false, error: `渠道${channel.name} 已关闭，请先到设置里重新启用。` };
   }
   if (!model) return { ok: false, error: "这个模型已不在渠道目录里，请重新选择模型。" };
   if (!model.enabled) return { ok: false, error: `模型 ${model.name} 已关闭，请先到设置里启用，或重新选择模型。` };
@@ -377,6 +412,53 @@ export function resolveModelTarget(
   };
 }
 
+/** ComfyUI 的「模型」就是设置里的一条工作流，出图时要把工作流 JSON 一起带上。 */
+function resolveComfyuiTarget(
+  settings: ChannelSettingsState,
+  capability: ModelCapability,
+  modelId: string,
+): { ok: true; target: ModelTarget } | { ok: false; error: string } {
+  const workflow = settings.comfyui.workflows.find((item) => item.id === modelId);
+  if (!workflow) return { ok: false, error: "这个 ComfyUI 工作流已不存在，请到设置里重新添加。" };
+  if (!settings.comfyui.baseUrl.trim()) {
+    return { ok: false, error: "还没有填写 ComfyUI 地址，请先到设置里填写。" };
+  }
+  if (!workflow.json.trim()) {
+    return { ok: false, error: `工作流「${workflow.name}」还没有贴 JSON，请到设置里补齐。` };
+  }
+  if (workflow.capability !== capability) {
+    return { ok: false, error: `工作流「${workflow.name}」的类型不是当前生成类型，请重新选择模型。` };
+  }
+  return {
+    ok: true,
+    target: {
+      channelId: "comfyui",
+      channelName: "ComfyUI",
+      protocol: workflow.capability === "video" ? "comfyui-video" : "comfyui-image",
+      baseUrl: settings.comfyui.baseUrl,
+      apiKey: COMFYUI_API_KEY,
+      workflow: workflow.json,
+    },
+  };
+}
+
+/** 按渠道改写模型清单（云端内置渠道或自定义渠道都支持）。 */
+function mapChannelModels(
+  settings: ChannelSettingsState,
+  channelId: string,
+  map: (models: CatalogModel[]) => CatalogModel[],
+): ChannelSettingsState {
+  if (isCloudChannel(channelId)) {
+    return { ...settings, [channelId]: { ...settings[channelId], models: map(settings[channelId].models) } };
+  }
+  return {
+    ...settings,
+    custom: settings.custom.map((channel) =>
+      channel.id === channelId ? { ...channel, models: map(channel.models) } : channel,
+    ),
+  };
+}
+
 /** 写回某个渠道里某个模型的设置（云端内置渠道或自定义渠道都支持）。 */
 export function updateCatalogModel(
   settings: ChannelSettingsState,
@@ -384,19 +466,42 @@ export function updateCatalogModel(
   modelId: string,
   patch: (model: CatalogModel) => CatalogModel,
 ): ChannelSettingsState {
-  const mapModels = (models: CatalogModel[]) => models.map((model) => (model.id === modelId ? patch(model) : model));
-  if (isCloudChannel(channelId)) {
-    return { ...settings, [channelId]: { ...settings[channelId], models: mapModels(settings[channelId].models) } };
-  }
+  return mapChannelModels(settings, channelId, (models) =>
+    models.map((model) => (model.id === modelId ? patch(model) : model)),
+  );
+}
+
+/**
+ * 从渠道里删掉一个模型。内置模型每次读取都会重新补回来，删了也会出现，
+ * 所以这里直接保留它们，真正的删除只作用于拉取和手填的模型。
+ */
+export function removeCatalogModel(
+  settings: ChannelSettingsState,
+  channelId: string,
+  modelId: string,
+): ChannelSettingsState {
+  return mapChannelModels(settings, channelId, (models) =>
+    models.filter((model) => model.id !== modelId || model.source === "preset"),
+  );
+}
+
+/** 清空所有渠道里拉取和手填的模型，内置模型保留。 */
+export function clearCatalogModels(settings: ChannelSettingsState): ChannelSettingsState {
+  const keepPresets = (models: CatalogModel[]) => models.filter((model) => model.source === "preset");
+  const cloud = Object.fromEntries(
+    CLOUD_CHANNEL_IDS.map((id) => [id, { ...settings[id], models: keepPresets(settings[id].models) }]),
+  ) as Record<CloudChannelId, CloudChannelSettings>;
   return {
     ...settings,
-    custom: settings.custom.map((channel) =>
-      channel.id === channelId ? { ...channel, models: mapModels(channel.models) } : channel,
-    ),
+    ...cloud,
+    custom: settings.custom.map((channel) => ({ ...channel, models: keepPresets(channel.models) })),
   };
 }
 
 export function catalogModelName(settings: ChannelSettingsState, channelId: string, modelId: string) {
+  if (channelId === "comfyui") {
+    return settings.comfyui.workflows.find((workflow) => workflow.id === modelId)?.name || modelId;
+  }
   return findCatalogModel(settings, channelId, modelId).model?.name || modelId;
 }
 

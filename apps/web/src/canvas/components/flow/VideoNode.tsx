@@ -331,8 +331,8 @@ export const VideoNode = memo(function VideoNode({
     data,
     getNodes,
     providerId: localProvider,
-    supportsVideoReference: currentVideoModeConfig?.supportsVideoReference,
-    supportsAudioReference: currentVideoModeConfig?.supportsAudioReference,
+    supportsVideoReference: referenceCaps.video,
+    supportsAudioReference: referenceCaps.audio,
   });
 
   const allInputs = generationState.allInputs;
@@ -1458,8 +1458,9 @@ export const VideoNode = memo(function VideoNode({
         dawnloadAssetUriMap,
       } = processPredecessorData(completedInputs, {
         collectImages: true,
-        collectVideos: currentVideoModeConfig ? referenceCaps.video : false,
-        collectAudios: referenceCaps.audio,
+        // 三类素材都先收齐，再按当前模式能力校验；不支持时给出提示而不是静默丢弃。
+        collectVideos: true,
+        collectAudios: true,
         getNodes,
         imageOrder: orderedPredecessorImages,
         videoOrder: orderedPredecessorVideos,
@@ -1622,11 +1623,6 @@ export const VideoNode = memo(function VideoNode({
         }
       }
 
-      if (videos.length > 0 || audios.length > 0) {
-        toast.error(tTools("toast.videoRefsUnsupported"));
-        return { status: "skipped" };
-      }
-
       // 有参考音频时汇总时长（MiniMax H3 / Seedance 2.5 官方上下限校验）
       let inputAudioDuration: number | undefined;
       let inputAudioDurations: number[] | undefined;
@@ -1689,8 +1685,13 @@ export const VideoNode = memo(function VideoNode({
         return { status: "skipped" };
       }
 
-      if (videos.length > 0 || audios.length > 0) {
-        toast.error("本地版的视频生成暂时只支持文字和参考图，不支持参考视频或音频");
+      // 提交前用能力表兜底：当前模式不吃这类参考时明确提示，避免连线了却被静默忽略。
+      if (videos.length > 0 && !referenceCaps.video) {
+        toast.error(tTools("toast.modeVideoRefUnsupported"));
+        return { status: "skipped" };
+      }
+      if (audios.length > 0 && !referenceCaps.audio) {
+        toast.error(tTools("toast.modeAudioRefUnsupported"));
         return { status: "skipped" };
       }
 
@@ -1741,13 +1742,16 @@ export const VideoNode = memo(function VideoNode({
             : finalImages.length > 0
               ? finalImages
               : undefined,
-        inputVideos:
-          isVideoInputMode
-            ? finalVideos.length > 0
-              ? finalVideos
-              : undefined
-            : undefined,
-        inputAudios: finalAudios.length > 0 ? finalAudios : undefined,
+        inputVideos: referenceCaps.video
+          ? finalVideos.length > 0
+            ? finalVideos
+            : undefined
+          : undefined,
+        inputAudios: referenceCaps.audio
+          ? finalAudios.length > 0
+            ? finalAudios
+            : undefined
+          : undefined,
         inputAssetIds: inputAssetIds.length > 0 ? inputAssetIds : undefined,
         hasSound: localVideoHasSound,
         ...(resolvedOutputFormat ? { outputFormat: resolvedOutputFormat } : {}),

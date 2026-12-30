@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BrandLogo } from "./brand-logo";
 import { AssistantIcon } from "./workspace-icons";
@@ -73,30 +73,68 @@ function useChatMenuItems() {
   return items;
 }
 
-/** 首页在还没有可用对话模型时的醒目引导，宽度跟随输入框。 */
-export function ChatModelGuide() {
-  const items = useChatMenuItems();
-  const { setView } = useWorkspace();
-  if (!items || items.length > 0) return null;
+/** 醒目引导卡本体：纯展示，动作由调用方注入，便于在 WorkspaceProvider 之外复用。 */
+export function ModelGuideCard({
+  icon,
+  title,
+  description,
+  onAction,
+  actionLabel = "去设置",
+  className = "mt-3",
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  onAction?: () => void;
+  actionLabel?: string;
+  className?: string;
+}) {
   return (
-    <div className="tf-guide-pulse mt-3 flex items-center gap-3.5 rounded-2xl border border-[#c4d6f4]/25 bg-[#c4d6f4]/[0.07] px-5 py-4">
+    <div
+      className={`tf-guide-pulse flex items-center gap-3.5 rounded-2xl border border-[#c4d6f4]/25 bg-[#c4d6f4]/[0.07] px-5 py-4 ${className}`}
+    >
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#c4d6f4]/15 text-[#c4d6f4]">
-        <AssistantIcon className="size-[18px]" />
+        {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-zinc-100">还没有可用的对话模型</p>
-        <p className="mt-1 text-[13px] leading-6 text-zinc-400">
-          连接一个云端渠道，或启动本地 Ollama，就能开始对话、写脚本和分镜。
-        </p>
+        <p className="text-sm font-medium text-zinc-100">{title}</p>
+        <p className="mt-1 text-[13px] leading-6 text-zinc-400">{description}</p>
       </div>
-      <button
-        type="button"
-        onClick={() => setView("settings")}
-        className="shrink-0 rounded-full bg-[#c4d6f4] px-3.5 py-1.5 text-[13px] font-medium text-[#101723] transition-colors hover:bg-[#d7e3fa]"
-      >
-        去设置
-      </button>
+      {onAction ? (
+        <button
+          type="button"
+          onClick={onAction}
+          className="shrink-0 rounded-full bg-[#c4d6f4] px-3.5 py-1.5 text-[13px] font-medium text-[#101723] transition-colors hover:bg-[#d7e3fa]"
+        >
+          {actionLabel}
+        </button>
+      ) : null}
     </div>
+  );
+}
+
+/** 还没有可用对话模型时的醒目引导，宽度跟随输入框。画布在 Provider 外时可自行传 onAction。 */
+export function ChatModelGuide({ className, onAction }: { className?: string; onAction?: () => void } = {}) {
+  if (onAction) return <ChatModelGuideBody className={className} onAction={onAction} />;
+  return <WorkspaceChatModelGuide className={className} />;
+}
+
+function WorkspaceChatModelGuide({ className }: { className?: string }) {
+  const { setView } = useWorkspace();
+  return <ChatModelGuideBody className={className} onAction={() => setView("settings")} />;
+}
+
+function ChatModelGuideBody({ className, onAction }: { className?: string; onAction: () => void }) {
+  const items = useChatMenuItems();
+  if (!items || items.length > 0) return null;
+  return (
+    <ModelGuideCard
+      className={className}
+      onAction={onAction}
+      icon={<AssistantIcon className="size-[18px]" />}
+      title="还没有可用的对话模型"
+      description="连接一个云端渠道，或启动本地 Ollama，就能开始对话、写脚本和分镜。"
+    />
   );
 }
 

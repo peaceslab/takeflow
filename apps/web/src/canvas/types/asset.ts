@@ -66,7 +66,8 @@ export interface Asset {
   updated_at: string;
 }
 
-export type AssetFileType = "image" | "video" | "audio";
+/** `file` 是文档类素材（pdf/docx/txt/md 等），没有封面和时长。 */
+export type AssetFileType = "image" | "video" | "audio" | "file";
 /** 数据库行 `assets.scope` */
 export type AssetScope = "personal" | "public";
 /** GET /assets?scope= 列表（含团队库 `team`，须团队上下文头） */

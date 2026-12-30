@@ -26,7 +26,7 @@ TakeFlow 在本机运行。对话、画布、资产和渠道设置存在浏览�
 
 **v0.1.0-alpha.1 · 桌面预览版**。无需密钥即可打开示例，改写脚本、调整节点、上传素材。运行生成时需配置相应模型，渠道可能收费。
 
-[快速启动](docs/start.md) · [配置模型](docs/providers.md) · [常见问题](docs/faq.md) · [路线图](ROADMAP.md)
+[让 AI 帮你接入 TakeFlow](http://127.0.0.1:3000/integration) · [快速启动](docs/start.md) · [配置模型](docs/providers.md) · [常见问题](docs/faq.md) · [路线图](ROADMAP.md)
 
 ![TakeFlow 从示例到画布操作演示](docs/screenshots/tour.gif)
 
@@ -37,6 +37,16 @@ TakeFlow 在本机运行。对话、画布、资产和渠道设置存在浏览�
 ![三镜分镜画布](docs/screenshots/canvas.png)
 
 [画布入门及快捷键](docs/canvas.md) · [版本记录](CHANGELOG.md) · [许可说明](NOTICE.md)
+
+## [让 AI 帮你接入 TakeFlow](docs/integration/AI-INTEGRATION.md)
+
+> 请阅读 TakeFlow 官方 AI 集成文档，将 TakeFlow 无限画布接入我的项目，复用我现有的渠道、模型、资产库和品牌设计，保持后续可独立升级。
+
+运行 Studio 后，在左侧选择 **开发者接入**，可切换框架、复制 AI 指令、下载离线资料和本地安装包。
+
+**Studio** 是本地工作站。**SDK** 是嵌入式画布。**Extensions** 供宿主注册可信节点。SDK 当前为未发布的本地预览，支持 React 19、Web Component 和 iframe。
+
+[React](docs/integration/react.md) · [Next.js](docs/integration/nextjs.md) · [Web Component](docs/integration/web-component.md) · [iframe](docs/integration/iframe.md) · [Prism](examples/custom-platform)
 
 ## 能做什么
 

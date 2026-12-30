@@ -1,5 +1,6 @@
 "use client";
 
+import { createUuid as createBatchUuid } from "@canvas/lib/id";
 import { useMemo, useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { bindCanvasTools } from "@canvas/lib/flow/canvasToolsI18n";
@@ -88,6 +89,7 @@ export function useFlowCanvasCommands({
 
   const [controller] = useState<FlowCanvasCommandController>(() => {
     const queue = createFlowCommandQueue({
+      createBatchId: createBatchUuid,
       projectId: projectId === "new" ? null : projectId,
       submitMutations: (nextProjectId, body) =>
         submitFlowMutations(nextProjectId, body, requestScopeRef.current),

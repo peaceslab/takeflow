@@ -3,9 +3,11 @@ import { acceptVideoJob } from "@/lib/generation-jobs";
 import {
   clampVideoParams,
   inferVideoGenerateMode,
-  isVideoGenerateModeCompatible,
+  isVideoCapabilityModeCompatible,
   parseVideoGenerateMode,
+  pickCompatibleVideoCapabilityMode,
   specForVideoModel,
+  videoCapabilities,
   type VideoRatio,
   type VideoResolution,
 } from "@/lib/video-models";
@@ -24,11 +26,20 @@ type Body = {
   ratio?: VideoRatio;
   duration?: number;
   images?: unknown[];
+  videos?: unknown[];
+  audios?: unknown[];
   mode?: string;
   hasSound?: boolean;
+  /** ComfyUI 这类本机协议要带的工作流 JSON。 */
+  workflow?: string;
   /** 画布传入后立即返回，生成在服务进程里继续，离开页面也能再取回。 */
   jobId?: string;
 };
+
+const stringList = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+    : [];
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Body;
@@ -39,15 +50,34 @@ export async function POST(request: Request) {
   if (!auth) return badRequest("缺少 API Key");
   if (!prompt) return badRequest("缺少 prompt");
 
-  const rawImages = (body.images || []).filter(
-    (item): item is string => typeof item === "string" && Boolean(item.trim()),
-  );
   const requestedMode = parseVideoGenerateMode(body.mode);
-  if (requestedMode && !isVideoGenerateModeCompatible(requestedMode, rawImages.length, body.model)) {
-    return badRequest("当前参考图数量和所选生成模式不匹配");
+  const rawImages = requestedMode === "text-to-video" ? [] : stringList(body.images);
+  const rawVideos = stringList(body.videos);
+  const rawAudios = stringList(body.audios);
+  const counts = {
+    imageCount: rawImages.length,
+    videoCount: rawVideos.length,
+    audioCount: rawAudios.length,
+  };
+  // 服务端不信任前端：用量表重新核一遍，图片、视频、音频一起判。
+  const modeConfigs = videoCapabilities(body.model, body.protocol).modes;
+  if (requestedMode) {
+    const requestedConfig = modeConfigs.find((item) => item.value === requestedMode);
+    if (!requestedConfig || !isVideoCapabilityModeCompatible(requestedConfig, counts)) {
+      return badRequest("当前参考素材和所选生成模式不匹配");
+    }
   }
-  const mode = requestedMode ?? inferVideoGenerateMode(rawImages.length, body.model);
+  const mode =
+    requestedMode ??
+    pickCompatibleVideoCapabilityMode(modeConfigs, counts) ??
+    ((counts.videoCount > 0 || counts.audioCount > 0)
+      ? undefined
+      : inferVideoGenerateMode(counts.imageCount, body.model, body.protocol));
+  if (!mode) return badRequest("当前模型不支持参考视频或参考音频，请调整参考素材");
+
   const images = mode === "text-to-video" ? [] : rawImages;
+  const videos = mode === "text-to-video" ? [] : rawVideos;
+  const audios = rawAudios;
   const spec = specForVideoModel(body.model);
   if (!images.length && spec.textResolutions && body.resolution && !spec.textResolutions.includes(body.resolution)) {
     return badRequest(
@@ -66,8 +96,11 @@ export async function POST(request: Request) {
     ratio: params.ratio,
     duration: params.duration,
     images,
+    videos,
+    audios,
     mode,
     hasSound: typeof body.hasSound === "boolean" ? body.hasSound : undefined,
+    workflow: typeof body.workflow === "string" ? body.workflow : undefined,
   };
   const jobId = body.jobId?.trim();
   if (jobId) {

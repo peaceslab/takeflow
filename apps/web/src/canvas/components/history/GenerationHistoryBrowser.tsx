@@ -23,7 +23,8 @@ export type GenerationHistoryVariant = "drag" | "pick" | "page";
 type TypeFilter = "all" | AssetFileType;
 type CanvasScope = "current" | "all";
 
-const TYPE_FILTERS: TypeFilter[] = ["all", "image", "video", "audio"];
+/** 生成历史只包含生成出来的素材，筛选项固定为这几类（不含资产库的 `file`）。 */
+const TYPE_FILTERS = ["all", "image", "video", "audio"] as const satisfies readonly TypeFilter[];
 
 const GRID_CLASS: Record<GenerationHistoryVariant, string> = {
   drag: "grid-cols-3",

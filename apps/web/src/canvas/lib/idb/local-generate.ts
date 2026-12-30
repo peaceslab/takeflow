@@ -2,6 +2,7 @@
  * 画布的文本、生图、生视频、语音都在浏览器里调度：按节点选的模型找到 TakeFlow 渠道，
  * 调 /api/generate 或对话接口，结果通过任务广播写回节点。图片、视频、音频会再存进 IndexedDB。
  */
+import type {GenerationAdapter, GenerationTask,ModelDescriptor,ModelAdapter} from "@takeflow/react/core";
 import { clampImageParams, IMAGE_RATIOS, specForModel, type ImageRatio } from "@/lib/image-models";
 import { waitAudio, waitImage, waitVideo } from "@/lib/media-dispatch";
 import {
@@ -23,10 +24,12 @@ import { hydrateChannelSettings, loadChannelSettings, saveChannelSettings } from
 import {
   clampVideoParams,
   inferVideoGenerateMode,
-  isVideoGenerateModeCompatible,
+  isVideoCapabilityModeCompatible,
   parseVideoGenerateMode,
+  pickCompatibleVideoCapabilityMode,
   specForVideoModel,
   videoMaxReferenceImages,
+  videoModeConfigs,
   videoResolutions,
   videoSupportsSoundToggle,
 } from "@/lib/video-models";
@@ -125,21 +128,7 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
   });
   const videos = modelOptions(settings, "video").map((option): ApiProviderInfo => {
     const spec = specForVideoModel(option.model.id);
-    const maxImages = videoMaxReferenceImages(option.model.id);
     const soundToggle = videoSupportsSoundToggle(option.model.protocol, option.model.id);
-    const modes: NonNullable<ApiProviderInfo["supportedVideoModes"]> = [
-      { value: "text-to-video", label: "文生视频", minImages: 0, maxImages: 0 },
-      {
-        value: "image-to-video",
-        label: maxImages > 1 ? "首尾帧" : "首帧",
-        minImages: 1,
-        maxImages: Math.min(2, maxImages),
-        supportsFirstLastFrame: maxImages > 1,
-      },
-    ];
-    if (maxImages > 2) {
-      modes.push({ value: "multi-image-reference", label: "参考图", minImages: 1, maxImages });
-    }
     return {
       id: option.value,
       name: option.model.name,
@@ -152,7 +141,8 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
         ...new Set([...videoResolutions(option.model.id, false), ...videoResolutions(option.model.id, true)]),
       ].map(label),
       defaultVideoResolution: spec.defaultResolution,
-      supportedVideoModes: modes,
+      // 模式清单、图片上限、音视频参考槽位全部由能力表下发，避免各处手写而漂移。
+      supportedVideoModes: videoModeConfigs(option.model.id, option.model.protocol),
       ...(soundToggle ? { supportsVideoSoundToggle: true, defaultHasSound: true } : {}),
     };
   });
@@ -564,6 +554,107 @@ async function acceptJob(path: string, body: Record<string, unknown>, taskId: st
 }
 
 /** 处理画布的 generate/* 与 tasks/* 请求；其余返回 null 交给下一层。 */
+
+const submitters = {
+  text: submitLocalText,
+  image: submitLocalImage,
+  video: submitLocalVideo,
+  audio: submitLocalAudio,
+};
+const inFlight = new Map<string, Promise<GenerationTask>>();
+const stateMap = {
+  pending: "queued",
+  processing: "running",
+  completed: "succeeded",
+  failed: "failed",
+} as const;
+function taskResult(task: LocalTask): GenerationTask {
+  const first = task.items?.[0];
+  return {
+    id: task.id,
+    status: stateMap[task.status],
+    text: typeof first?.metadata?.content === "string" ? first.metadata.content : undefined,
+    asset: first?.url ? { id: first.id, name: task.prompt, kind: task.type } : undefined,
+  };
+}
+export const studioModels = {
+  async list() {
+    return (await listLocalProviders()).map((source): ModelDescriptor & { source: ApiProviderInfo } => {
+      const selection = parseSelection(source.id);
+      const kind = source.supportedTypes[0] as ModelDescriptor["kind"];
+      return {
+        id: selection?.modelId ?? source.id,
+        providerId: selection?.channelId ?? source.id,
+        name: source.name,
+        kind,
+        source,
+        capabilities: {
+          [kind]: true,
+          ratios: (source.supportedImageAspectRatios ?? source.supportedVideoAspectRatios)?.map(
+            (x) => x.value,
+          ),
+          durations: source.supportedVideoDurations?.map((x) => Number(x.value)),
+          tts: kind === "audio",
+        },
+      };
+    });
+  },
+} satisfies ModelAdapter;
+export const studioGeneration: GenerationAdapter = {
+  async submit(request, signal) {
+    signal.throwIfAborted();
+    const taskId =
+      requestedTaskId(request.idempotencyKey) ?? requestedTaskId("local-" + request.idempotencyKey);
+    if (!taskId) throw new Error("无效的任务标识");
+    await ensureGenerationTasksHydrated();
+    signal.throwIfAborted();
+    const existing = tasks.get(taskId);
+    if (existing) return taskResult(existing);
+    const pending = inFlight.get(taskId);
+    if (pending) return pending;
+    const kind = request.kind;
+    if (typeof kind !== "string" || !Object.hasOwn(submitters, kind)) throw new Error("不支持的任务类型");
+    const run = submitters[kind as LocalTask["type"]]({
+      ...request.parameters,
+      provider: selectionValue(request.providerId, request.modelId),
+      projectId: request.projectId,
+      nodeId: request.nodeId,
+      prompt: request.prompt,
+      inputImages: request.references,
+      taskId,
+    })
+      .then(() => taskResult(localTaskStatus(taskId)))
+      .finally(() => inFlight.delete(taskId));
+    inFlight.set(taskId, run);
+    return run;
+  },
+  async getTask(ref, signal) {
+    await ensureGenerationTasksHydrated();
+    signal.throwIfAborted();
+    return taskResult(
+      localTaskStatus(ref.taskId ?? requestedTaskId(ref.idempotencyKey) ?? "local-" + ref.idempotencyKey),
+    );
+  },
+};
+async function submitStudio(kind: LocalTask["type"], body: Record<string, unknown>) {
+  const selection = parseSelection(String(body.provider ?? ""));
+  if (!selection) throw new Error("请先在节点里选择模型；模型在「设置 → 渠道」里启用");
+  const task = await studioGeneration.submit(
+    {
+      kind,
+      idempotencyKey: requestedTaskId(body.taskId) ?? "local-" + crypto.randomUUID(),
+      providerId: selection.channelId,
+      modelId: selection.modelId,
+      projectId: String(body.projectId ?? ""),
+      nodeId: String(body.nodeId ?? ""),
+      parameters: body,
+      prompt: String(body.prompt ?? ""),
+      references: stringList(body.inputImages),
+    },
+    new AbortController().signal,
+  );
+  return { taskId: task.id, message: "已提交" };
+}
 export async function handleLocalGenerateRequest(
   parts: string[],
   method: string,
@@ -572,12 +663,17 @@ export async function handleLocalGenerateRequest(
   const path = parts.join("/");
   try {
     if (parts[0] === "tasks") await ensureGenerationTasksHydrated();
-    if (method === "GET" && path === "generate/providers") return ok(await listLocalProviders());
-    if (method === "POST" && path === "generate/text") return ok(await submitLocalText(jsonOf(body)));
-    if (method === "POST" && path === "generate/image") return ok(await submitLocalImage(jsonOf(body)));
-    if (method === "POST" && path === "generate/video") return ok(await submitLocalVideo(jsonOf(body)));
-    if (method === "POST" && path === "generate/audio") return ok(await submitLocalAudio(jsonOf(body)));
-    if (method === "POST" && path === "generate/reverse-prompt") return ok(await submitLocalReversePrompt(jsonOf(body)));
+    if (method === "GET" && path === "generate/providers")
+      return ok((await studioModels.list()).map((model) => model.source));
+    if (
+      method === "POST" &&
+      parts.length === 2 &&
+      parts[0] === "generate" &&
+      Object.hasOwn(submitters, parts[1])
+    )
+      return ok(await submitStudio(parts[1] as LocalTask["type"], jsonOf(body)));
+    if (method === "POST" && path === "generate/reverse-prompt")
+      return ok(await submitLocalReversePrompt(jsonOf(body)));
     if (method === "POST" && path === "generate/topaz-hd") return ok(await submitLocalHd(jsonOf(body)));
     if (method === "POST" && path === "tasks/batch-status") {
       return ok(stringList(jsonOf(body).taskIds).map(localTaskStatus));
@@ -687,7 +783,7 @@ async function submitLocalReversePrompt(body: Record<string, unknown>) {
   if (!imageUrl) throw new Error("当前没有可用的图片");
   const provider = optionalString(body.provider) || firstProviderId("chat");
   if (!provider) throw new Error("请先在设置里启用一个模型");
-  return submitLocalText({
+  return submitStudio("text", {
     ...body,
     provider,
     prompt: REVERSE_PROMPT_INSTRUCTION,
@@ -721,7 +817,7 @@ async function submitLocalHd(body: Record<string, unknown>) {
   const mode = optionalString(body.model) || "Standard V2";
   const width = Number(body.outputWidth);
   const height = Number(body.outputHeight);
-  return submitLocalImage({
+  return submitStudio("image", {
     ...body,
     provider,
     mode: "image-to-image",
@@ -788,6 +884,7 @@ async function runImage(
       quality: params.quality,
       count: params.count,
       references,
+      workflow: target.workflow,
     }, taskId);
     await followJob(taskId);
   } catch (error) {
@@ -803,20 +900,39 @@ export async function submitLocalVideo(body: Record<string, unknown>) {
   const { target, model, name } = resolveTarget(body.provider, "video");
   const prompt = String(body.prompt || "").trim();
   if (!prompt) throw new Error("请先填写提示词");
-  if (stringList(body.inputVideos).length || stringList(body.inputAudios).length) {
-    throw new Error("本地版的视频生成暂时只支持文字和参考图，不支持参考视频或音频");
+  const requestedMode = parseVideoGenerateMode(body.mode);
+  const modeConfigs = videoModeConfigs(model, target.protocol);
+  // 文生视频模式显式声明「不用参考图」时忽略连线上的图片，与画布侧一致。
+  const rawImages = requestedMode === "text-to-video" ? [] : stringList(body.inputImages);
+  const rawVideos = stringList(body.inputVideos);
+  const rawAudios = stringList(body.inputAudios);
+  const counts = {
+    imageCount: rawImages.length,
+    videoCount: rawVideos.length,
+    audioCount: rawAudios.length,
+  };
+  if (requestedMode) {
+    const requestedConfig = modeConfigs.find((item) => item.value === requestedMode);
+    if (!requestedConfig || !isVideoCapabilityModeCompatible(requestedConfig, counts)) {
+      throw new Error("当前参考素材和所选生成模式不匹配");
+    }
+  }
+  const mode =
+    requestedMode ??
+    pickCompatibleVideoCapabilityMode(modeConfigs, counts) ??
+    ((counts.videoCount > 0 || counts.audioCount > 0)
+      ? undefined
+      : inferVideoGenerateMode(counts.imageCount, model, target.protocol));
+  if (!mode) {
+    throw new Error("这个模型不支持参考视频或参考音频，请换模型或去掉参考素材");
   }
   const maxImages = videoMaxReferenceImages(model);
-  const requestedMode = parseVideoGenerateMode(body.mode);
-  const rawImages = requestedMode === "text-to-video" ? [] : stringList(body.inputImages);
-  if (requestedMode && !isVideoGenerateModeCompatible(requestedMode, rawImages.length, model)) {
-    throw new Error("当前参考图数量和所选生成模式不匹配");
-  }
-  const mode = requestedMode ?? inferVideoGenerateMode(rawImages.length, model);
   if (rawImages.length > maxImages) {
     throw new Error(`这个模型最多使用 ${maxImages} 张参考图`);
   }
   const images = await Promise.all(rawImages.map(portableUrl));
+  const videos = await Promise.all(rawVideos.map(portableUrl));
+  const audios = await Promise.all(rawAudios.map(portableUrl));
   const params = clampVideoParams(
     {
       model,
@@ -849,7 +965,7 @@ export async function submitLocalVideo(body: Record<string, unknown>) {
     target,
     prompt,
     params,
-    images,
+    { images, videos, audios },
     mode,
     typeof body.hasSound === "boolean" ? body.hasSound : undefined,
   );
@@ -861,7 +977,7 @@ async function runVideo(
   target: ModelTarget,
   prompt: string,
   params: ReturnType<typeof clampVideoParams>,
-  images: string[],
+  media: { images: string[]; videos: string[]; audios: string[] },
   mode: string,
   hasSound?: boolean,
 ) {
@@ -875,9 +991,12 @@ async function runVideo(
       resolution: params.resolution,
       ratio: params.ratio,
       duration: params.duration,
-      images,
+      images: media.images,
+      videos: media.videos,
+      audios: media.audios,
       mode,
       hasSound,
+      workflow: target.workflow,
     }, taskId);
     await followJob(taskId);
   } catch (error) {

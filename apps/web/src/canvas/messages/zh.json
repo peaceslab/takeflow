@@ -659,9 +659,9 @@
       "noAutoplay": "（不自动播放）",
       "videoPreview": "视频预览（不自动播放）",
       "local": "本地上传",
-      "library": "生成历史",
-      "pickTitle": "从生成历史选择",
-      "pickBody": "选择一条生成结果添加到 Agent 对话"
+      "library": "资产库",
+      "pickTitle": "从资产库选择",
+      "pickBody": "选择一条素材添加到 Agent 对话"
     },
     "composer": {
       "placeholder": "开始你的创作，或者描述你想让 Agent 做什么…",
@@ -3417,7 +3417,6 @@
       "reverseFailed": "分析失败",
       "promptRequired": "请先输入提示词",
       "unfilledArgument": "提示词里还有没填的参数，请先改完再生成",
-      "videoRefsUnsupported": "本地版视频生成只支持文字和参考图，请去掉参考视频或音频后再提交",
       "optimizeEmpty": "优化结果为空",
       "optimizeOk": "提示词已优化",
       "optimizeUndo": "撤销",
@@ -3466,7 +3465,9 @@
       "wanVideoPending": "参考视频时长读取中，请稍后再试",
       "wanAudioPending": "参考音频时长读取中，请稍后再试",
       "wanInOut": "输入视频 + 输出时长不能超过 30 秒",
-      "wanMix": "首尾帧不能和参考素材混用"
+      "wanMix": "首尾帧不能和参考素材混用",
+      "modeVideoRefUnsupported": "当前模式不支持参考视频，请换用「参考生成」类模式或去掉参考视频",
+      "modeAudioRefUnsupported": "当前模式不支持参考音频，请换用支持的模型或去掉参考音频"
     },
     "names": {
       "erase": "字幕擦除结果",

@@ -12,6 +12,17 @@ import {
 import { cn } from "@canvas/lib/utils";
 import type { DraftNodeContext } from "@canvas/lib/agent/composer-draft";
 
+function truncateLabel(label: string, max = 18): string {
+  const trimmed = label.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max - 3)}...`;
+}
+
+/** Chip label: node title first, then a content snippet, then the raw id. */
+function nodeChipLabel(node: DraftNodeContext): string {
+  return truncateLabel(node.name || node.contentSummary || node.nodeId);
+}
+
 function NodeThumb({
   node,
   className,
@@ -19,9 +30,8 @@ function NodeThumb({
   node: DraftNodeContext;
   className?: string;
 }) {
-  const t = useTranslations("flow");
   const frame = cn(
-    "flex size-full items-center justify-center overflow-hidden rounded-md bg-muted",
+    "flex size-full items-center justify-center overflow-hidden rounded-sm bg-muted",
     className,
   );
 
@@ -75,18 +85,9 @@ function NodeThumb({
   }
 
   if (node.nodeType === "text") {
-    const snippet = (node.contentSummary || node.name || "").trim();
     return (
-      <div
-        className={cn(
-          frame,
-          "flex-col items-stretch gap-0.5 bg-background p-1 text-left",
-        )}
-      >
-        <FileText className="size-2.5 shrink-0 text-muted-foreground" />
-        <span className="line-clamp-2 min-h-0 flex-1 overflow-hidden text-[7px] leading-[1.1] text-muted-foreground">
-          {snippet || t("nodeRef.text")}
-        </span>
+      <div className={frame}>
+        <FileText className="size-3.5 text-muted-foreground" />
       </div>
     );
   }
@@ -167,14 +168,14 @@ function NodePreviewChip({
   const label = node.name || node.contentSummary || node.nodeId;
 
   return (
-    <div className="group relative size-9 shrink-0">
+    <div className="group relative inline-flex h-9 max-w-48 shrink-0 items-center gap-1.5 rounded-md border border-border/80 bg-transparent py-0.5 pl-0.5 pr-2 text-xs">
       {/* Hover-only preview: PopoverAnchor (not Trigger) avoids click toggle flash. */}
       <Popover open={previewOpen}>
         <PopoverAnchor asChild>
           <div
             role="img"
             aria-label={t("nodeRef.preview", { label })}
-            className="size-full cursor-default overflow-hidden rounded-md border border-border/80 select-none"
+            className="relative size-7 shrink-0 cursor-default overflow-hidden rounded-sm select-none"
             onMouseEnter={() => setPreviewOpen(true)}
             onMouseLeave={() => setPreviewOpen(false)}
             onPointerDown={(e) => {
@@ -202,6 +203,10 @@ function NodePreviewChip({
         </PopoverContent>
       </Popover>
 
+      <span className="min-w-0 flex-1 truncate text-foreground/90">
+        {nodeChipLabel(node)}
+      </span>
+
       <button
         type="button"
         disabled={disabled}
@@ -225,7 +230,7 @@ function NodePreviewChip({
 
 /**
  * Top-of-composer strip for selected canvas nodes.
- * Thumbnail chips; hover shows a larger preview (no text-only tooltip).
+ * Named chips (thumbnail + node title); hover shows a larger preview.
  */
 export function AgentNodeReferenceStrip({
   nodes,

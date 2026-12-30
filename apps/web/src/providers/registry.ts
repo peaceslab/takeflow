@@ -1,4 +1,5 @@
 import { arkImage, arkVideo } from "./ark";
+import { comfyuiImage, comfyuiVideo } from "./comfyui";
 import { dashscopeImage, dashscopeVideo, testDashscope } from "./dashscope";
 import { falImage, falVideo, testFal } from "./fal";
 import { geminiImage, geminiVideo, testGemini } from "./gemini";
@@ -18,6 +19,7 @@ const imageProviders: { [Id in ImageProtocolId]: ImageProvider<Id> } = {
   [dashscopeImage.id]: dashscopeImage,
   [klingImage.id]: klingImage,
   [geminiImage.id]: geminiImage,
+  [comfyuiImage.id]: comfyuiImage,
   [falImage.id]: falImage,
   [replicateImage.id]: replicateImage,
 };
@@ -29,6 +31,7 @@ const videoProviders: { [Id in VideoProtocolId]: VideoProvider<Id> } = {
   [dashscopeVideo.id]: dashscopeVideo,
   [klingVideo.id]: klingVideo,
   [geminiVideo.id]: geminiVideo,
+  [comfyuiVideo.id]: comfyuiVideo,
   [falVideo.id]: falVideo,
   [replicateVideo.id]: replicateVideo,
 };

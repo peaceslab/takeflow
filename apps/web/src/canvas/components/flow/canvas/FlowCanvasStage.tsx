@@ -1,11 +1,11 @@
 "use client";
 
+import { CanvasStage } from "@takeflow/react/stage";
 import type React from "react";
 import { useCallback, useState } from "react";
 import {
   Background,
   MiniMap,
-  ReactFlow,
   type Edge,
   type Node,
   type OnNodeDrag,
@@ -32,8 +32,14 @@ import {
   readTitleTagColorId,
   TITLE_TAG_COLORS,
 } from "@canvas/lib/flow/titleTagColor";
-import type { CanvasAction, PersistedCanvasCommand } from "@canvas/lib/flow/flowCanvasCommands";
-import { CanvasContextMenu, NodeContextMenu } from "@canvas/components/flow/CanvasContextMenu";
+import type {
+  CanvasAction,
+  PersistedCanvasCommand,
+} from "@canvas/lib/flow/flowCanvasCommands";
+import {
+  CanvasContextMenu,
+  NodeContextMenu,
+} from "@canvas/components/flow/CanvasContextMenu";
 import { getNodeSubjectMedia } from "@canvas/lib/flow/nodeCapabilities";
 import {
   dispatchImageNodeContextAction,
@@ -143,7 +149,10 @@ export type FlowCanvasStageProps = {
     },
   ) => void;
   onUngroupNode?: (groupId: string) => void;
-  onLayoutGroupNodes?: (groupId: string, layout: import("@canvas/lib/flow/grouping").GroupLayoutType) => void;
+  onLayoutGroupNodes?: (
+    groupId: string,
+    layout: import("@canvas/lib/flow/grouping").GroupLayoutType,
+  ) => void;
   dispatchCommand?: (command: CanvasAction) => void;
   submitOperation?: (command: PersistedCanvasCommand) => Promise<boolean>;
   flushCommands?: () => Promise<void>;
@@ -256,7 +265,9 @@ export function FlowCanvasStage({
   onClipTimelinePickExit,
 }: FlowCanvasStageProps) {
   // 避免把常量散落在 page/shell：统一写在 stage
-  const expandInteractionLocked = useFlowExpandInteractionStore((s) => s.locked);
+  const expandInteractionLocked = useFlowExpandInteractionStore(
+    (s) => s.locked,
+  );
   const expandModeActive = useFlowExpandInteractionStore(
     (s) => s.expandNodeId !== null,
   );
@@ -265,7 +276,9 @@ export function FlowCanvasStage({
       s.submittingNodeId !== null ||
       (s.expandNodeId !== null && s.blockSelection),
   );
-  const referencePicking = useReferencePickStore((state) => state.anchorNodeId !== null);
+  const referencePicking = useReferencePickStore(
+    (state) => state.anchorNodeId !== null,
+  );
   const groupRunController = useGroupRunController({
     nodes,
     edges,
@@ -322,7 +335,9 @@ export function FlowCanvasStage({
   );
 
   const menuNodeId = contextNodeId;
-  const menuNode = menuNodeId ? nodes.find((node) => node.id === menuNodeId) : undefined;
+  const menuNode = menuNodeId
+    ? nodes.find((node) => node.id === menuNodeId)
+    : undefined;
   const canSaveToSubjects = !!menuNode && !!getNodeSubjectMedia(menuNode);
   const showImageActions = isImageContextNode(menuNode);
 
@@ -348,136 +363,103 @@ export function FlowCanvasStage({
               showHandleMenu={canEdit ? showHandleMenu : undefined}
               onAddNodeAfter={canEdit ? onAddNodeAfter : undefined}
               onAddNodeBefore={canEdit ? onAddNodeBefore : undefined}
-              onAddMultipleNodesAdjacent={canEdit ? onAddMultipleNodesAdjacent : undefined}
+              onAddMultipleNodesAdjacent={
+                canEdit ? onAddMultipleNodesAdjacent : undefined
+              }
               onUngroupNode={canEdit ? onUngroupNode : undefined}
               onLayoutGroupNodes={canEdit ? onLayoutGroupNodes : undefined}
               groupRuns={groupRunController.groupRuns}
-              onRequestGroupRun={canEdit ? groupRunController.requestGroupRun : undefined}
-              onCancelGroupRun={canEdit ? groupRunController.cancelGroupRun : undefined}
+              onRequestGroupRun={
+                canEdit ? groupRunController.requestGroupRun : undefined
+              }
+              onCancelGroupRun={
+                canEdit ? groupRunController.cancelGroupRun : undefined
+              }
               dispatchCommand={canEdit ? dispatchCommand : undefined}
               submitOperation={canEdit ? submitOperation : undefined}
               flushCommands={canEdit ? flushCommands : undefined}
-              dropPendingForCreatedNodes={canEdit ? dropPendingForCreatedNodes : undefined}
-              startClipTimelinePick={canEdit ? startClipTimelinePick : undefined}
+              dropPendingForCreatedNodes={
+                canEdit ? dropPendingForCreatedNodes : undefined
+              }
+              startClipTimelinePick={
+                canEdit ? startClipTimelinePick : undefined
+              }
             >
               <TitleTagHighlightProvider activeId={activeTitleTagId}>
-              <FlowEdgesVisibleProvider visible={showEdges}>
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                onNodesChange={canEdit ? onNodesChange : readonlyNodesChange}
-                onEdgesChange={canEdit ? onEdgesChange : undefined}
-                onSelectionChange={onSelectionChange}
-                onConnect={canEdit ? onConnect : undefined}
-                onConnectStart={canEdit ? onConnectStart : undefined}
-                onConnectEnd={canEdit ? onConnectEnd : undefined}
-                connectionRadius={FLOW_HANDLE_CONNECTION_RADIUS}
-                onBeforeDelete={canEdit ? onBeforeDelete : undefined}
-                onReconnect={canEdit ? onReconnect : undefined}
-                onNodesDelete={canEdit ? onNodesDelete : undefined}
-                onEdgesDelete={canEdit ? onEdgesDelete : undefined}
-                onNodeDragStart={canEdit ? onNodeDragStart : undefined}
-                onNodeDrag={canEdit ? onNodeDrag : undefined}
-                onNodeDragStop={canEdit ? onNodeDragStop : undefined}
-                onPaneClick={canEdit ? onPaneClick : undefined}
-                onNodeClick={canEdit ? onNodeClick : undefined}
-                onNodeContextMenu={canEdit ? handleNodeContextMenu : undefined}
-                onSelectionStart={canEdit ? onSelectionStart : undefined}
-                nodeTypes={nodeTypes}
-                edgeTypes={edgeTypes}
-                defaultEdgeOptions={defaultEdgeOptions}
-                defaultViewport={initialViewport}
-                minZoom={0.1}
-                maxZoom={2}
-                className={`${canEdit ? "h-full w-full" : "flow-readonly h-full w-full"}${showEdges ? "" : " flow-edges-collapsed"}`}
-                panOnDrag={expandInteractionLocked ? false : [1]}
-                panActivationKeyCode={expandInteractionLocked ? null : "Space"}
-                panOnScroll={!expandInteractionLocked}
-                zoomOnScroll={false}
-                zoomOnDoubleClick={false}
-                zoomOnPinch={
-                  !(expandBlocksSelection || expandInteractionLocked)
-                }
-                zoomActivationKeyCode={
-                  expandBlocksSelection || expandInteractionLocked
-                    ? null
-                    : ["Control", "Meta"]
-                }
-                selectionOnDrag={
-                  !expandInteractionLocked &&
-                  !expandBlocksSelection &&
-                  !referencePicking &&
-                  !clipTimelinePicking
-                }
-                elementsSelectable={!expandBlocksSelection}
-                nodesFocusable={!expandBlocksSelection}
-                edgesFocusable={canEdit && !expandBlocksSelection}
-                selectionKeyCode={null}
-                multiSelectionKeyCode={["Meta", "Control"]}
-                deleteKeyCode={
-                  canEdit &&
-                  !expandBlocksSelection &&
-                  !referencePicking &&
-                  !clipTimelinePicking
-                    ? deleteKeyCode
-                    : null
-                }
-                nodesDraggable={
-                  canEdit &&
-                  !expandInteractionLocked &&
-                  !referencePicking &&
-                  !clipTimelinePicking
-                }
-                nodesConnectable={
-                  canEdit &&
-                  !expandInteractionLocked &&
-                  !referencePicking &&
-                  !clipTimelinePicking
-                }
-                edgesReconnectable={
-                  canEdit &&
-                  !expandInteractionLocked &&
-                  !referencePicking &&
-                  !clipTimelinePicking
-                }
-                noWheelClassName="prevent-zoom"
-                onlyRenderVisibleElements={
-                  onlyRenderVisibleElements &&
-                  !expandModeActive &&
-                  !groupRunController.suspendVirtualization
-                }
-                proOptions={{ hideAttribution: true }}
-                snapToGrid={isSnapToGrid}
-                snapGrid={[15, 15]}
-              >
-                <FlowZoomVar />
-                {canEdit ? <ReferencePickLayer /> : null}
-                {canEdit && clipTimelinePicking ? (
-                  <ClipTimelinePickLayer timelineNodeId={clipTimelinePickNodeId} />
+                <FlowEdgesVisibleProvider visible={showEdges}>
+                  <CanvasStage
+                    connectionRadius={FLOW_HANDLE_CONNECTION_RADIUS}
+                    suspendVirtualization={
+                      groupRunController.suspendVirtualization
+                    }
+                    {...{
+                      nodes,
+                      edges,
+                      onNodesChange: canEdit
+                        ? onNodesChange
+                        : readonlyNodesChange,
+                      onEdgesChange,
+                      onSelectionChange,
+                      onConnect,
+                      onConnectStart,
+                      onConnectEnd,
+                      onBeforeDelete,
+                      onReconnect,
+                      onNodesDelete,
+                      onEdgesDelete,
+                      onNodeDragStart,
+                      onNodeDrag,
+                      onNodeDragStop,
+                      onPaneClick,
+                      onNodeClick,
+                      onSelectionStart,
+                      nodeTypes,
+                      edgeTypes,
+                      defaultEdgeOptions,
+                      deleteKeyCode,
+                      onlyRenderVisibleElements,
+                      initialViewport,
+                      isSnapToGrid,
+                      handleNodeContextMenu,
+                      canEdit,
+                      showEdges,
+                      expandInteractionLocked,
+                      expandBlocksSelection,
+                      referencePicking,
+                      clipTimelinePicking,
+                      expandModeActive,
+                    }}
+                  >
+                    <FlowZoomVar />
+                    {canEdit ? <ReferencePickLayer /> : null}
+                    {canEdit && clipTimelinePicking ? (
+                      <ClipTimelinePickLayer
+                        timelineNodeId={clipTimelinePickNodeId}
+                      />
+                    ) : null}
+                    {canEdit ? <FlowConnectionInNodeSnap enabled /> : null}
+                    {canEdit && alignmentGuides ? (
+                      <FlowAlignmentGuides guides={alignmentGuides} />
+                    ) : null}
+                    <Background gap={30} color="rgba(255, 255, 255, 0.05)" />
+                    {isMiniMapOpen && (
+                      <MiniMap
+                        position="bottom-left"
+                        pannable={!expandInteractionLocked}
+                        zoomable={!expandInteractionLocked}
+                        nodeColor={minimapNodeColor}
+                        maskStrokeColor="rgba(255, 255, 255, 0.2)"
+                        maskStrokeWidth={1}
+                        maskColor="rgba(43, 43, 43, 0.5)"
+                        className="left-2! bottom-14! rounded-xl! border! border-white/10! bg-[#16181f]! shadow-xl! backdrop-blur-sm! overflow-hidden"
+                      />
+                    )}
+                  </CanvasStage>
+                </FlowEdgesVisibleProvider>
+                {canEdit ? <ReferencePickBanner /> : null}
+                {canEdit && clipTimelinePicking && onClipTimelinePickExit ? (
+                  <ClipTimelinePickBanner onExit={onClipTimelinePickExit} />
                 ) : null}
-                {canEdit ? <FlowConnectionInNodeSnap enabled /> : null}
-                {canEdit && alignmentGuides ? (
-                  <FlowAlignmentGuides guides={alignmentGuides} />
-                ) : null}
-                <Background gap={30} color="rgba(255, 255, 255, 0.05)" />
-                {isMiniMapOpen && (
-                  <MiniMap
-                    position="bottom-left"
-                    pannable={!expandInteractionLocked}
-                    zoomable={!expandInteractionLocked}
-                    nodeColor={minimapNodeColor}
-                    maskStrokeColor="rgba(255, 255, 255, 0.2)"
-                    maskStrokeWidth={1}
-                    maskColor="rgba(43, 43, 43, 0.5)"
-                    className="left-2! bottom-14! rounded-xl! border! border-white/10! bg-[#16181f]! shadow-xl! backdrop-blur-sm! overflow-hidden"
-                  />
-                )}
-              </ReactFlow>
-              </FlowEdgesVisibleProvider>
-              {canEdit ? <ReferencePickBanner /> : null}
-              {canEdit && clipTimelinePicking && onClipTimelinePickExit ? (
-                <ClipTimelinePickBanner onExit={onClipTimelinePickExit} />
-              ) : null}
               </TitleTagHighlightProvider>
             </FlowProvider>
 
@@ -514,14 +496,20 @@ export function FlowCanvasStage({
             {menuNodeId ? (
               <NodeContextMenu
                 onCopy={() => onCopyNodes(resolveContextNodeIds(menuNodeId))}
-                onDuplicate={() => onDuplicateNodes(resolveContextNodeIds(menuNodeId))}
+                onDuplicate={() =>
+                  onDuplicateNodes(resolveContextNodeIds(menuNodeId))
+                }
                 onSaveToSubjects={() => onSaveNodeToSubjects(menuNodeId)}
                 canSaveToSubjects={canSaveToSubjects}
                 showImageActions={showImageActions}
-                onSetCover={() => dispatchImageNodeContextAction(menuNodeId, "setCover")}
+                onSetCover={() =>
+                  dispatchImageNodeContextAction(menuNodeId, "setCover")
+                }
                 onUndo={onUndo}
                 canUndo={canUndo}
-                onDelete={() => onDeleteNodes(resolveContextNodeIds(menuNodeId))}
+                onDelete={() =>
+                  onDeleteNodes(resolveContextNodeIds(menuNodeId))
+                }
               />
             ) : (
               <CanvasContextMenu

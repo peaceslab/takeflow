@@ -15,7 +15,7 @@ const nodes = (page: Page) => page.locator(".react-flow__node");
 async function backup(page: Page) {
   await page.goto("/");
   await page.getByTitle("设置", { exact: true }).first().click();
-  await page.getByRole("button", { name: "画布备份" }).click();
+  await page.getByRole("tab", { name: "画布备份", exact:true }).click();
 }
 
 test("independent tabs preserve both projects and saved nodes", async ({ page, context }) => {
@@ -120,7 +120,7 @@ test("backup and restore a local image into another browser context", async ({ p
     await expect(other.getByText(/恢复成功/)).toBeVisible();
     await other.locator("input[accept='.takeflow']").setInputFiles(file);
     await other.getByText("确认恢复").click();
-    await expect(other.getByText(/重复项目/)).toBeVisible();
+    await expect(other.getByRole("status").filter({hasText:/存在重复项目或素材.*原数据未修改/})).toBeVisible();
     await other.goto(url);
     await expect.poll(() => other.locator(".react-flow__node img").first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   } finally { await other.close(); }
@@ -180,7 +180,7 @@ test("channel settings persist locally and stay out of canvas exports", async ({
   await page.reload();
   await page.getByText("漫剧猫", {exact: true}).first().click();
   await expect(secret).toHaveValue(marker);
-  await page.getByRole("button", { name: "画布备份" }).click();
+  await page.getByRole("tab", { name: "画布备份", exact:true }).click();
   const download = page.waitForEvent("download");
   await page.getByText("导出全部画布").click();
   const {readFile} = await import("node:fs/promises");
@@ -214,8 +214,9 @@ test("canvas agent sends the selected upload as a readable image", async ({ page
   await uploadLogo(page);
   await page.locator(".react-flow__node img").first().click();
   await page.getByRole("button", { name: "与 AI 对话" }).click();
-  const input = page.getByPlaceholder(/输入想法或脚本/);
-  await input.fill("这个节点是什么");
+  const input = page.locator('.tf-editor[role="textbox"][contenteditable="true"]');
+  await input.press("Control+End");
+  await input.pressSequentially("这个节点是什么");
   const request = page.waitForRequest("**/api/agent");
   await input.press("Enter");
   const turn = (await request).postDataJSON().messages.at(-1);
@@ -273,3 +274,20 @@ test("zoom shortcuts fit the selection and restore the storyboard", async ({ pag
   await page.keyboard.press("Shift+Digit1");
   await expect.poll(scale).toBeCloseTo(fitted, 2);
 });
+
+test("Studio canvas text adapter reuses one mock receipt",async({page})=>{
+let count=0
+await page.route("**/api/ollama/chat",route=>{count++;return route.fulfill({json:{ok:true,content:"mock storyboard"}})})
+await page.addInitScript(()=>localStorage.setItem("takeflow.channels",JSON.stringify({ollama:{models:[{id:"mock",name:"Local mock"}]}})))
+await library(page)
+await create(page)
+const id=await page.evaluate(async()=>{
+const body=JSON.stringify({taskId:"local-"+crypto.randomUUID(),prompt:"story",provider:"ollama::mock",nodeId:"a"})
+const send=()=>fetch("/api/canvas/generate/text",{method:"POST",body}).then(r=>r.json())
+const [a,b]=await Promise.all([send(),send()])
+if(!a.data?.taskId||a.data.taskId!==b.data?.taskId)throw Error("Missing shared receipt")
+return a.data.taskId
+})
+await expect.poll(()=>page.evaluate(async id=>(await (await fetch("/api/canvas/tasks/"+id)).json()).data.items?.[0]?.metadata?.content,id)).toBe("mock storyboard")
+expect(count).toBe(1)
+})

@@ -16,26 +16,41 @@ function videoContent(
   model: string,
   prompt: string,
   images: string[],
+  videos: string[],
+  audios: string[],
   mode?: string,
 ) {
   const text = { type: "text", text: prompt };
-  if (!images.length || mode === "text-to-video") return [text];
+  // 参考视频 / 参考音频走多模态参考通道，与参考图并列。
+  const references = [
+    ...videos.map((url) => ({
+      type: "video_url",
+      video_url: { url },
+      role: "reference_video",
+    })),
+    ...audios.map((url) => ({
+      type: "audio_url",
+      audio_url: { url },
+      role: "reference_audio",
+    })),
+  ];
+  if (!images.length) return [text, ...references];
   const asFrames =
     isSeedanceV1(model) ||
     mode === "image-to-video" ||
     (!mode && images.length <= 2);
-  if (!asFrames) {
-    return [
-      text,
-      ...images.map((url) => ({ type: "image_url", image_url: { url }, role: "reference_image" })),
-    ];
-  }
-  const frames = images.slice(0, 2).map((url, index) => ({
-    type: "image_url",
-    image_url: { url },
-    role: index === 0 ? "first_frame" : "last_frame",
-  }));
-  return [text, ...frames];
+  const imageContent = asFrames
+    ? images.slice(0, 2).map((url, index) => ({
+        type: "image_url",
+        image_url: { url },
+        role: index === 0 ? "first_frame" : "last_frame",
+      }))
+    : images.map((url) => ({
+        type: "image_url",
+        image_url: { url },
+        role: "reference_image",
+      }));
+  return [text, ...imageContent, ...references];
 }
 
 /** 火山方舟 Seedream：同步返回图片。 */
@@ -77,7 +92,14 @@ export const arkVideo: VideoProvider<"ark-video"> = {
       headers: jsonHeaders(auth.apiKey),
       body: JSON.stringify({
         model: request.model,
-        content: videoContent(request.model, request.prompt, request.images, request.mode),
+        content: videoContent(
+          request.model,
+          request.prompt,
+          request.images,
+          request.videos ?? [],
+          request.audios ?? [],
+          request.mode,
+        ),
         resolution: request.resolution.toLowerCase(),
         ratio: request.ratio,
         duration: request.duration,

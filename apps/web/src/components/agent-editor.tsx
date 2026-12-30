@@ -35,11 +35,19 @@ type AgentEditorProps = {
   skills: SkillOption[];
   attachments: MessageAttachment[];
   onChange: (text: string) => void;
-  onTrigger: (trigger: CaretTrigger | null) => void;
-  onPasteFiles: (files: File[]) => void;
+  onTrigger?: (trigger: CaretTrigger | null) => void;
+  onPasteFiles?: (files: File[]) => void;
   onSubmit: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
   onRemoveMention?: (id: string) => void;
+  /** 标签文字：默认是「图片1、视频2」这类按类型编号，画布用它显示节点名称。 */
+  resolveMentionLabel?: (items: MessageAttachment[], id: string) => string;
+  /** 标签左侧图形：默认按类型给图标，画布用它渲染图片缩略图。 */
+  renderMentionIcon?: (item: MessageAttachment) => string;
+  /** 悬浮标签时的大图预览：返回 HTML 片段，返回 null 表示这个标签不预览。 */
+  renderMentionPreview?: (item: MessageAttachment) => string | null;
+  /** 给标签追加的类名，画布用它隐藏删除按钮并让标签和文字居中。 */
+  mentionChipClass?: string;
 };
 
 const EditorSurface = memo(
@@ -80,12 +88,19 @@ const ICONS = {
   ),
 };
 
-function iconForKind(kind: AttachmentKind) {
+export function iconForKind(kind: AttachmentKind) {
   if (kind === "image") return ICONS.image;
   if (kind === "video") return ICONS.video;
   if (kind === "audio") return ICONS.audio;
   return ICONS.document;
 }
+
+function defaultMentionIcon(item: MessageAttachment) {
+  return iconForKind(item.kind);
+}
+
+/** 悬浮预览卡片的最大宽度：280px 内容 + 两侧各 6px 内边距，用来把预览夹在输入框内。 */
+const PREVIEW_MAX_WIDTH = 292;
 
 function createChip(options: {
   chip: "skill" | "mention";
@@ -93,9 +108,10 @@ function createChip(options: {
   icon: string;
   label: string;
   data: Record<string, string>;
+  extraClass?: string;
 }) {
   const chip = document.createElement("span");
-  chip.className = `tf-chip ${options.className}`;
+  chip.className = `tf-chip ${options.className}${options.extraClass ? ` ${options.extraClass}` : ""}`;
   chip.contentEditable = "false";
   chip.dataset.chip = options.chip;
   for (const [key, value] of Object.entries(options.data)) {
@@ -318,19 +334,54 @@ function appendText(root: HTMLElement, text: string) {
 }
 
 export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(function AgentEditor(
-  { initialText, placeholder, skills, attachments, onChange, onTrigger, onPasteFiles, onSubmit, onKeyDown, onRemoveMention },
+  {
+    initialText,
+    placeholder,
+    skills,
+    attachments,
+    onChange,
+    onTrigger,
+    onPasteFiles,
+    onSubmit,
+    onKeyDown,
+    onRemoveMention,
+    resolveMentionLabel,
+    renderMentionIcon,
+    renderMentionPreview,
+    mentionChipClass,
+  },
   ref,
 ) {
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const savedRange = useRef<Range | null>(null);
+  const previewId = useRef<string | null>(null);
   const propsRef = useRef({ onChange, onTrigger, onPasteFiles, onSubmit, onKeyDown, onRemoveMention });
   const skillsRef = useRef(skills);
   const attachmentsRef = useRef(attachments);
+  const mentionRef = useRef<{
+    label: (items: MessageAttachment[], id: string) => string;
+    icon: (item: MessageAttachment) => string;
+    preview?: (item: MessageAttachment) => string | null;
+    chipClass?: string;
+  }>({
+    label: resolveMentionLabel ?? mentionLabelFor,
+    icon: renderMentionIcon ?? defaultMentionIcon,
+    preview: renderMentionPreview,
+    chipClass: mentionChipClass,
+  });
   const seeded = useRef(false);
   const [empty, setEmpty] = useState(!initialText.trim());
+  const [preview, setPreview] = useState<{ html: string; top: number; left: number } | null>(null);
   propsRef.current = { onChange, onTrigger, onPasteFiles, onSubmit, onKeyDown, onRemoveMention };
   skillsRef.current = skills;
   attachmentsRef.current = attachments;
+  mentionRef.current = {
+    label: resolveMentionLabel ?? mentionLabelFor,
+    icon: renderMentionIcon ?? defaultMentionIcon,
+    preview: renderMentionPreview,
+    chipClass: mentionChipClass,
+  };
 
   const emit = useCallback(() => {
     const root = surfaceRef.current;
@@ -339,7 +390,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
     const text = serialize(root);
     setEmpty(!text.trim() && !root.querySelector("[data-chip]"));
     propsRef.current.onChange(text);
-    propsRef.current.onTrigger(readTrigger(root));
+    propsRef.current.onTrigger?.(readTrigger(root));
   }, []);
 
   const remember = useCallback(() => {
@@ -378,14 +429,18 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
       focusEditor(root, savedRange.current);
       consumeTrigger(root, "@");
       for (const item of items) {
+        const source = attachmentsRef.current.find((entry) => entry.id === item.id);
         insertChip(
           root,
           createChip({
             chip: "mention",
             className: "tf-chip-mention",
-            icon: iconForKind(item.kind),
+            icon: mentionRef.current.icon(
+              source ?? { id: item.id, kind: item.kind, name: item.label, mime: "", dataUrl: "" },
+            ),
             label: item.label,
             data: { id: item.id, label: item.label, kind: item.kind },
+            extraClass: mentionRef.current.chipClass,
           }),
         );
       }
@@ -413,7 +468,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
         surfaceRef.current?.replaceChildren();
         setEmpty(true);
         propsRef.current.onChange("");
-        propsRef.current.onTrigger(null);
+        propsRef.current.onTrigger?.(null);
       },
       focus: () => {
         const root = surfaceRef.current;
@@ -450,19 +505,21 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
         continue;
       }
       const match = attachmentsRef.current.find(
-        (item) => mentionLabelFor(attachmentsRef.current, item.id) === token.label,
+        (item) => mentionRef.current.label(attachmentsRef.current, item.id) === token.label,
       );
       if (!match) {
         appendText(root, `@${token.label}`);
         continue;
       }
+      const label = mentionRef.current.label(attachmentsRef.current, match.id);
       root.append(
         createChip({
           chip: "mention",
           className: "tf-chip-mention",
-          icon: iconForKind(match.kind),
-          label: token.label,
-          data: { id: match.id, label: token.label, kind: match.kind },
+          icon: mentionRef.current.icon(match),
+          label,
+          data: { id: match.id, label, kind: match.kind },
+          extraClass: mentionRef.current.chipClass,
         }),
         document.createTextNode("\u200B"),
       );
@@ -492,7 +549,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
         changed = true;
         return;
       }
-      const label = mentionLabelFor(attachments, id);
+      const label = mentionRef.current.label(attachments, id);
       const labelNode = chip.querySelector(".tf-chip-label");
       if (label && labelNode && labelNode.textContent !== label) {
         labelNode.textContent = label;
@@ -502,7 +559,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
       if (chip.dataset.kind !== item.kind) {
         chip.dataset.kind = item.kind;
         const icon = chip.querySelector(".tf-chip-icon");
-        if (icon) icon.innerHTML = iconForKind(item.kind);
+        if (icon) icon.innerHTML = mentionRef.current.icon(item);
         changed = true;
       }
     });
@@ -515,6 +572,41 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
 
     const onInput = () => emit();
     const onSelectionChange = () => remember();
+    const clearPreview = () => {
+      if (previewId.current == null) return;
+      previewId.current = null;
+      setPreview(null);
+    };
+    const chipUnder = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return null;
+      const chip = target.closest('[data-chip="mention"]');
+      return chip instanceof HTMLElement && root.contains(chip) ? chip : null;
+    };
+    const onPreviewOver = (event: MouseEvent) => {
+      const render = mentionRef.current.preview;
+      if (!render) return;
+      const chip = chipUnder(event);
+      if (!chip) return;
+      const id = chip.dataset.id || "";
+      if (previewId.current === id) return;
+      const item = attachmentsRef.current.find((entry) => entry.id === id);
+      const html = item ? render(item) : null;
+      if (!html) return;
+      const base = wrapperRef.current?.getBoundingClientRect();
+      const rect = chip.getBoundingClientRect();
+      const left = Math.max(0, Math.min(rect.left - (base?.left ?? 0), (base?.width ?? 0) - PREVIEW_MAX_WIDTH));
+      previewId.current = id;
+      setPreview({ html, top: rect.top - (base?.top ?? 0) - 8, left });
+    };
+    const onPreviewOut = (event: MouseEvent) => {
+      const id = previewId.current;
+      if (id == null) return;
+      const related = event.relatedTarget;
+      const stillInside = related instanceof Element && related.closest('[data-chip="mention"]')?.getAttribute("data-id") === id;
+      if (stillInside) return;
+      clearPreview();
+    };
     const onMouseDown = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
@@ -523,12 +615,14 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
       event.preventDefault();
       const chip = remove.closest("[data-chip]");
       if (!(chip instanceof HTMLElement)) return;
+      clearPreview();
       discardChip(chip, root, propsRef.current.onRemoveMention);
       emit();
     };
     const onPaste = (event: ClipboardEvent) => {
       const files = Array.from(event.clipboardData?.files || []);
       if (files.length > 0) {
+        if (!propsRef.current.onPasteFiles) return;
         event.preventDefault();
         propsRef.current.onPasteFiles(files);
         return;
@@ -567,6 +661,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
         const chip = adjacentChip(surfaceRef.current, "backward");
         if (chip) {
           event.preventDefault();
+          clearPreview();
           discardChip(chip, surfaceRef.current, propsRef.current.onRemoveMention);
           emit();
           return;
@@ -576,6 +671,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
         const chip = adjacentChip(surfaceRef.current, "forward");
         if (chip) {
           event.preventDefault();
+          clearPreview();
           discardChip(chip, surfaceRef.current, propsRef.current.onRemoveMention);
           emit();
           return;
@@ -593,7 +689,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
         }
         if (trigger?.kind === "mention" && trigger.query) {
           const matches = attachmentsRef.current.filter((item) => {
-            const label = mentionLabelFor(attachmentsRef.current, item.id);
+            const label = mentionRef.current.label(attachmentsRef.current, item.id);
             return label === trigger.query || item.name === trigger.query;
           });
           if (matches.length === 1) {
@@ -602,7 +698,7 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
             insertMentions([
               {
                 id: item.id,
-                label: mentionLabelFor(attachmentsRef.current, item.id),
+                label: mentionRef.current.label(attachmentsRef.current, item.id),
                 kind: item.kind,
               },
             ]);
@@ -617,12 +713,18 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
 
     root.addEventListener("input", onInput);
     root.addEventListener("mousedown", onMouseDown);
+    root.addEventListener("mouseover", onPreviewOver);
+    root.addEventListener("mouseout", onPreviewOut);
+    root.addEventListener("mouseleave", clearPreview);
     root.addEventListener("paste", onPaste);
     root.addEventListener("keydown", onKey);
     document.addEventListener("selectionchange", onSelectionChange);
     return () => {
       root.removeEventListener("input", onInput);
       root.removeEventListener("mousedown", onMouseDown);
+      root.removeEventListener("mouseover", onPreviewOver);
+      root.removeEventListener("mouseout", onPreviewOut);
+      root.removeEventListener("mouseleave", clearPreview);
       root.removeEventListener("paste", onPaste);
       root.removeEventListener("keydown", onKey);
       document.removeEventListener("selectionchange", onSelectionChange);
@@ -630,13 +732,20 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
   }, [emit, insertMentions, insertSkill, remember]);
 
   return (
-    <div className="relative min-h-[4.5rem] flex-1 self-stretch">
+    <div ref={wrapperRef} className="relative min-h-[4.5rem] flex-1 self-stretch">
       {empty ? (
         <span className="pointer-events-none absolute inset-x-0 top-1.5 line-clamp-2 text-[15px] leading-6 text-zinc-500">
           {placeholder}
         </span>
       ) : null}
       <EditorSurface ref={surfaceRef} />
+      {preview ? (
+        <div
+          className="pointer-events-none absolute z-30 -translate-y-full rounded-xl border border-white/15 bg-[#0d0d0d] p-1.5 shadow-[0_18px_44px_rgba(0,0,0,0.7)]"
+          style={{ top: preview.top, left: preview.left }}
+          dangerouslySetInnerHTML={{ __html: preview.html }}
+        />
+      ) : null}
     </div>
   );
 });

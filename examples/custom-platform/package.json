@@ -1,0 +1,14 @@
+{
+  "name": "takeflow-example-custom-platform",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node ../serve.mjs custom-platform",
+    "build": "node ../build.mjs custom-platform"
+  },
+  "dependencies": {
+    "@takeflow/react": "workspace:*",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  }
+}

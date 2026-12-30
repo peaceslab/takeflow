@@ -17,6 +17,8 @@ type Body = {
   quality?: ImageQuality;
   count?: number;
   references?: unknown[];
+  /** ComfyUI 这类本机协议要带的工作流 JSON。 */
+  workflow?: string;
   /** 画布传入后立即返回，生成在服务进程里继续，离开页面也能再取回。 */
   jobId?: string;
 };
@@ -47,6 +49,7 @@ export async function POST(request: Request) {
     references: (body.references || []).filter(
       (item): item is string => typeof item === "string" && Boolean(item.trim()),
     ),
+    workflow: typeof body.workflow === "string" ? body.workflow : undefined,
   };
   const jobId = body.jobId?.trim();
   if (jobId) {

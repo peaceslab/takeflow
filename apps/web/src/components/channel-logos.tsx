@@ -30,12 +30,9 @@ const BRAND_REFS: Record<string, { brand: BrandId }> = {
 };
 
 function monogram(name: string) {
-  const trimmed = name.trim();
-  if (!trimmed) return "?";
-  const ascii = trimmed.replace(/[^A-Za-z0-9]/g, "");
-  if (ascii.length >= 2) return ascii.slice(0, 2).toUpperCase();
-  if (ascii.length === 1) return ascii.toUpperCase();
-  return trimmed.slice(0, 2);
+  const first = name.trim().slice(0, 1);
+  if (!first) return "?";
+  return /[a-z]/.test(first) ? first.toUpperCase() : first;
 }
 
 export function ChannelMark({
@@ -62,5 +59,9 @@ export function ChannelMark({
       </svg>
     );
   }
-  return <span className={`text-[11px] font-semibold leading-none tracking-tight ${className ?? ""}`}>{monogram(name)}</span>;
+  return (
+    <span className={`grid place-items-center text-[13px] font-semibold leading-none ${className ?? ""}`}>
+      {monogram(name)}
+    </span>
+  );
 }

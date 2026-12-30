@@ -165,6 +165,16 @@ textarea.tf-scroll {
   display: none;
 }
 
+/* 没有删除按钮的标签，悬浮时不用为它留出位置 */
+.tf-chip-static:hover {
+  padding-right: 0.45rem;
+}
+
+/* 画布上的节点标签：缩略图和正文文字居中对齐 */
+.tf-chip-canvas {
+  vertical-align: middle;
+}
+
 .tf-editor {
   white-space: pre-wrap;
   word-break: break-word;

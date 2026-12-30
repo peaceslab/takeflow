@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 构建产物 / 静态示例，不参与源码 lint。
+    "public/**",
   ]),
   {
     files: ["src/canvas/**/*.{ts,tsx}"],

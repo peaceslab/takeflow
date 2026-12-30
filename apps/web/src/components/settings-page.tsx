@@ -4,10 +4,12 @@ import { CanvasBackup } from "./canvas-backup";
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CHANNELS, CLOUD_CHANNEL_IDS, isCloudChannel, type Channel } from "@/lib/channels";
-import type { CatalogModel } from "@/lib/model-catalog";
 import { formatOllamaSize, type OllamaLocalModel } from "@/lib/ollama";
 import {
+  comfyuiReady as hasComfyuiLink,
   loadChannelSettings,
+  markComfyuiConnected,
+  markOllamaConnected,
   ollamaReady as hasOllamaLink,
   saveChannelSettings,
   type ChannelSettingsState,
@@ -15,10 +17,19 @@ import {
   type CloudChannelSettings,
 } from "@/lib/settings-store";
 import { createCustomChannel, customChannelReady, type CustomChannel } from "@/lib/custom-channels";
+import {
+  catalogChannels,
+  clearCatalogModels,
+  removeCatalogModel,
+  updateCatalogModel,
+  type CatalogModel,
+} from "@/lib/model-catalog";
 import { useWorkspace } from "@/lib/workspace-context";
+import { AllModelsPanel } from "./all-models-panel";
 import { ChannelMark } from "./channel-logos";
+import { ComfyuiChannelPanel } from "./comfyui-channel-panel";
 import { CustomChannelPanel } from "./custom-channel-panel";
-import { IconExternal, IconPlus, IconRestore, IconTrash } from "./icons";
+import { IconExternal, IconLayout, IconPlus, IconRestore, IconTrash } from "./icons";
 import { ModelCatalogEditor } from "./model-catalog-editor";
 import {
   ApiNotes,
@@ -28,11 +39,15 @@ import {
   PanelHeader,
   SecretInput,
   Section,
+  Switch,
   TextInput,
   type Feedback,
 } from "./settings-ui";
 
 type SettingsTab = "channels" | "archive" | "backup";
+
+/** 左侧渠道列表的第一项：跨渠道的已添加模型总览。 */
+const MODELS_ID = "__models__";
 
 const TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: "channels", label: "渠道" },
@@ -58,13 +73,39 @@ export function SettingsPage() {
     .sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0));
 
   const ollamaReady = hasOllamaLink(settings);
+  const comfyuiReady = hasComfyuiLink(settings);
+  const enabledModelCount = catalogChannels(settings).reduce(
+    (sum, channel) => sum + (channel.enabled ? channel.models.filter((model) => model.enabled).length : 0),
+    0,
+  );
 
   function channelReady(channel: Channel) {
     if (isCloudChannel(channel.id)) return Boolean(settings[channel.id].apiKey.trim());
-    return channel.id === "ollama" && ollamaReady;
+    if (channel.id === "ollama") return ollamaReady;
+    if (channel.id === "comfyui") return comfyuiReady;
+    return false;
+  }
+
+  /** 云端渠道的开关状态；本地/自定义渠道不用这里的默认值。 */
+  function cloudEnabled(channel: Channel) {
+    return isCloudChannel(channel.id) ? settings[channel.id].enabled !== false : true;
+  }
+
+  function setChannelEnabled(id: string, enabled: boolean) {
+    if (id.startsWith("custom:")) {
+      const customId = id.slice("custom:".length);
+      commitSettings({
+        ...settings,
+        custom: settings.custom.map((item) => (item.id === customId ? { ...item, enabled } : item)),
+      });
+      return;
+    }
+    if (!isCloudChannel(id)) return;
+    commitSettings({ ...settings, [id]: { ...settings[id], enabled } });
   }
 
   function statusLabel(channel: Channel) {
+    if (isCloudChannel(channel.id) && settings[channel.id].enabled === false) return "已关闭";
     if (channelReady(channel)) return channel.id === "ollama" ? "已连接" : "已配置";
     if (channel.status === "soon") return "即将接入";
     return "未配置";
@@ -137,16 +178,42 @@ export function SettingsPage() {
           return;
         }
         const models = result.models || [];
-        commitSettings({
-          ...settings,
-          ollama: { ...settings.ollama, models, lastOkAt: Date.now() },
-        });
+        commitSettings(markOllamaConnected(settings, models));
         setFeedback({
           ok: true,
           text:
             models.length > 0
               ? `连接成功，读到 ${models.length} 个本地模型。`
               : "连接成功，但还没有安装本地模型，请先在终端执行 ollama pull。",
+        });
+        return;
+      }
+
+      if (selectedId === "comfyui") {
+        const response = await fetch("/api/comfyui/models", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ baseUrl: settings.comfyui.baseUrl }),
+        });
+        const result = (await response.json()) as {
+          ok: boolean;
+          error?: string;
+          version?: string;
+          checkpoints?: string[];
+        };
+        if (!result.ok) {
+          setFeedback({ ok: false, text: result.error || "连接失败" });
+          return;
+        }
+        commitSettings(markComfyuiConnected(settings, result.version));
+        const checkpoints = result.checkpoints || [];
+        const version = result.version ? `ComfyUI ${result.version}` : "ComfyUI";
+        setFeedback({
+          ok: true,
+          text:
+            checkpoints.length > 0
+              ? `${version} 连接成功，本机有 ${checkpoints.length} 个 checkpoint。`
+              : `${version} 连接成功，但没有读到 checkpoint，请确认模型已放进 models/checkpoints。`,
         });
         return;
       }
@@ -209,10 +276,20 @@ export function SettingsPage() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-10">
-        <div className={`mx-auto w-full ${tab === "channels" ? "max-w-[1080px]" : "max-w-[880px]"}`}>
+        <div className={`mx-auto w-full ${tab === "archive" || tab === "backup" ? "max-w-[880px]" : "max-w-[1080px]"}`}>
           {tab === "channels" ? (
-            <div className="grid gap-5 lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-7">
+            <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-7">
               <aside className="flex flex-col gap-1 lg:sticky lg:top-0 lg:self-start">
+                <ChannelNavItem
+                  channelId={MODELS_ID}
+                  name="已添加模型"
+                  active={selectedId === MODELS_ID}
+                  ready
+                  icon={<IconLayout className="size-4" />}
+                  trailing={<span className="shrink-0 text-[11px] text-zinc-500">{enabledModelCount}</span>}
+                  onClick={() => select(MODELS_ID)}
+                />
+                <div className="my-1 h-px bg-white/6" />
                 {CHANNELS.map((channel) => (
                   <ChannelNavItem
                     key={channel.id}
@@ -220,8 +297,11 @@ export function SettingsPage() {
                     name={channel.name}
                     active={channel.id === selectedId}
                     ready={channelReady(channel)}
+                    enabled={cloudEnabled(channel)}
+                    switchable={isCloudChannel(channel.id)}
                     soon={channel.status === "soon"}
                     onClick={() => select(channel.id)}
+                    onToggle={(next) => setChannelEnabled(channel.id, next)}
                   />
                 ))}
                 {settings.custom.map((channel) => (
@@ -231,7 +311,10 @@ export function SettingsPage() {
                     name={channel.name || "自定义渠道"}
                     active={selectedId === `custom:${channel.id}`}
                     ready={customChannelReady(channel)}
+                    enabled={channel.enabled !== false}
+                    switchable
                     onClick={() => select(`custom:${channel.id}`)}
+                    onToggle={(next) => setChannelEnabled(`custom:${channel.id}`, next)}
                   />
                 ))}
                 <button
@@ -247,7 +330,18 @@ export function SettingsPage() {
               </aside>
 
               <div className="min-w-0">
-                {customSelected ? (
+                {selectedId === MODELS_ID ? (
+                  <AllModelsPanel
+                    settings={settings}
+                    onPatchModel={(channelId, modelId, patch) =>
+                      commitSettings(updateCatalogModel(settings, channelId, modelId, patch))
+                    }
+                    onRemoveModel={(channelId, modelId) =>
+                      commitSettings(removeCatalogModel(settings, channelId, modelId))
+                    }
+                    onClearModels={() => commitSettings(clearCatalogModels(settings))}
+                  />
+                ) : customSelected ? (
                   <CustomChannelPanel
                     key={customSelected.id}
                     channel={customSelected}
@@ -258,7 +352,7 @@ export function SettingsPage() {
                 ) : (
                   <ChannelPanel
                     selected={selected}
-                    status={{ ready: channelReady(selected), label: statusLabel(selected) }}
+                    status={{ ready: channelReady(selected) && cloudEnabled(selected), label: statusLabel(selected) }}
                     settings={settings}
                     setSettings={setSettings}
                     saved={saved}
@@ -287,39 +381,60 @@ function ChannelNavItem({
   name,
   active,
   ready,
+  enabled = true,
+  switchable = false,
   soon = false,
+  icon,
+  trailing,
   onClick,
+  onToggle,
 }: {
   channelId: string;
   name: string;
   active: boolean;
   ready: boolean;
+  enabled?: boolean;
+  switchable?: boolean;
   soon?: boolean;
+  /** 覆盖默认的渠道图标。 */
+  icon?: ReactNode;
+  /** 覆盖右侧的开关 / 状态点。 */
+  trailing?: ReactNode;
   onClick: () => void;
+  onToggle?: (enabled: boolean) => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
       aria-current={active ? "page" : undefined}
-      className={`tf-channel-tile relative flex w-full items-center gap-3 rounded-xl border border-transparent px-2.5 py-2 text-left ${
-        active ? "text-zinc-100" : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200"
-      }`}
+      className={`tf-channel-tile relative flex w-full items-center gap-2 rounded-xl border border-transparent py-1 pl-1 pr-2 ${
+        switchable && !enabled ? "opacity-60" : ""
+      } ${active ? "" : "hover:bg-white/[0.06]"}`}
     >
-      <span
-        className={`grid size-8 shrink-0 place-items-center rounded-lg border transition-colors ${
-          active ? "border-white/12 bg-white/12" : "border-white/6 bg-white/[0.04]"
+      <button
+        type="button"
+        onClick={onClick}
+        className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-1 text-left text-sm ${
+          active ? "text-zinc-100" : "text-zinc-400 hover:text-zinc-200"
         }`}
       >
-        <ChannelMark channelId={channelId} name={name} className="size-4" />
-      </span>
-      <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
-      {soon ? (
-        <span className="shrink-0 rounded-full bg-white/6 px-1.5 py-0.5 text-[10px] text-zinc-500">即将</span>
-      ) : (
-        <span className={`size-1.5 shrink-0 rounded-full ${ready ? "bg-emerald-400" : "bg-zinc-600"}`} />
-      )}
-    </button>
+        <span
+          className={`grid size-8 shrink-0 place-items-center rounded-lg border transition-colors ${
+            active ? "border-white/12 bg-white/12" : "border-white/6 bg-white/[0.04]"
+          }`}
+        >
+          {icon ?? <ChannelMark channelId={channelId} name={name} className="size-4" />}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+      </button>
+      {trailing ??
+        (soon ? (
+          <span className="shrink-0 rounded-full bg-white/6 px-1.5 py-0.5 text-[10px] text-zinc-500">即将</span>
+        ) : switchable ? (
+          <Switch checked={enabled} onChange={() => onToggle?.(!enabled)} label={`启用 ${name}`} />
+        ) : (
+          <span className={`size-1.5 shrink-0 rounded-full ${ready ? "bg-emerald-400" : "bg-zinc-600"}`} />
+        ))}
+    </div>
   );
 }
 
@@ -369,7 +484,7 @@ function ChannelPanel({
       />
 
       <p className="rounded-xl bg-blue-200/5 px-4 py-2.5 text-sm text-blue-100/90">
-        保存连接信息 → 测试连接 → 启用所需模型。仅浏览画布示例无需配置。
+        保存并测试连接，再打开要用的模型。仅浏览画布示例无需配置。
       </p>
       {isCloudChannel(selected.id) ? (
         <>
@@ -442,6 +557,16 @@ function ChannelPanel({
             )}
           </Section>
         </>
+      ) : selected.id === "comfyui" ? (
+        <ComfyuiChannelPanel
+          settings={settings}
+          setSettings={setSettings}
+          saved={saved}
+          testing={testing}
+          feedback={feedback}
+          onSave={onSave}
+          onTest={onTest}
+        />
       ) : (
         <div className="rounded-2xl border border-dashed border-white/10 px-6 py-10 text-center text-sm leading-7 text-zinc-500">
           {selected.name} 还在开发中，暂时不能配置。

@@ -17,12 +17,10 @@ import dynamic from "next/dynamic";
 import {
   IconCheck,
   IconChevron,
-  IconFile,
   IconImage,
   IconSend,
   IconStop,
   IconVideo,
-  IconWave,
 } from "./icons";
 import { AgentApprovalLog, AgentApprovalPicker } from "./agent-approval";
 import { AgentInquiryLog, AgentInquiryPicker } from "./agent-inquiry";
@@ -33,17 +31,21 @@ import { ChatModelGuide, ChatParamsBar } from "./chat-params-bar";
 import { CrescentSpinner } from "./crescent-spinner";
 import { GeneratedImage } from "./generated-image";
 import { ImageDetail } from "./image-detail";
-import { ImageCountPicker, ImageParamsBar } from "./image-params-bar";
-import { VideoParamsBar } from "./video-params-bar";
+import { ImageCountPicker, ImageModelGuide, ImageParamsBar } from "./image-params-bar";
+import { VideoModelGuide, VideoParamsBar } from "./video-params-bar";
 import { MarkdownContent } from "./markdown-content";
 import { MessageMeta } from "./message-meta";
 import {
   allowedAttachmentKinds,
   attachmentAccept,
-  attachmentKindLabel,
   filesToAttachments,
   mentionLabelFor,
 } from "@/lib/attachments";
+import { AssetMentionItems, useAssetMentions } from "@canvas/components/assets/AssetMentionMenu";
+import { AgentAttachmentMenu } from "@canvas/components/flow/agent/AgentAttachmentMenu";
+import { assetToAttachment } from "@canvas/lib/assets/assetAttachment";
+import { uploadFileAndLoadAsset } from "@canvas/lib/assets/assetUpload";
+import type { Asset } from "@canvas/types/asset";
 import { previewMaxHeight } from "@/lib/image-models";
 import { skillNamesInText } from "@/lib/agent-skill-text";
 import { loadComposerSkills, USER_SKILLS_CHANGED_EVENT, type ListedSkill } from "@/lib/listed-skills";
@@ -336,12 +338,10 @@ export function Composer() {
     const query = skillQuery.toLowerCase();
     return item.name.includes(query) || (item.title || "").toLowerCase().includes(query);
   });
-  const visibleMentions = attachments.filter((item) => {
-    if (!mentionQuery) return true;
-    const query = mentionQuery.toLowerCase();
-    const label = mentionLabelFor(attachments, item.id).toLowerCase();
-    return label.includes(query) || item.name.toLowerCase().includes(query);
-  });
+  const { items: visibleMentions } = useAssetMentions(
+    mentionQuery,
+    studio === "agent" && caretTrigger?.kind === "mention",
+  );
 
   function insertSkill(name: string) {
     const title = skills.find((item) => item.name === name)?.title || name;
@@ -351,20 +351,17 @@ export function Composer() {
     setActiveIndex(0);
   }
 
-  function insertMention(id: string) {
-    const label = mentionLabelFor(attachments, id);
-    const item = attachments.find((entry) => entry.id === id);
-    if (!item || !label) return;
+  function insertAssetMention(asset: Asset) {
+    const item = assetToAttachment(asset);
+    const next = attachments.some((entry) => entry.id === item.id)
+      ? attachments
+      : [...attachments, item];
+    if (next !== attachments) setAttachments(next);
+    const label = mentionLabelFor(next, item.id);
+    if (!label) return;
     editorRef.current?.insertMention({ id: item.id, label, kind: item.kind });
     setCaretTrigger(null);
     setActiveIndex(0);
-  }
-
-  function pickUpload() {
-    editorRef.current?.consumeTrigger("@");
-    setCaretTrigger(null);
-    setActiveIndex(0);
-    fileRef.current?.click();
   }
 
   function onEditorKeyDown(event: KeyboardEvent) {
@@ -377,7 +374,7 @@ export function Composer() {
     const mentionOpen = caretTrigger?.kind === "mention";
     const skillOpen = skillMenu === "slash";
     if (!mentionOpen && !skillOpen) return;
-    const count = mentionOpen ? visibleMentions.length + 1 : visibleSkills.length;
+    const count = mentionOpen ? visibleMentions.length : visibleSkills.length;
     if (event.key === "ArrowDown" && count > 0) {
       event.preventDefault();
       setActiveIndex((index) => (index + 1) % count);
@@ -392,8 +389,8 @@ export function Composer() {
       event.preventDefault();
       const index = Math.min(activeIndex, count - 1);
       if (mentionOpen) {
-        if (index >= visibleMentions.length) pickUpload();
-        else insertMention(visibleMentions[index].id);
+        const asset = visibleMentions[index];
+        if (asset) insertAssetMention(asset);
         return;
       }
       const skill = visibleSkills[index];
@@ -528,9 +525,23 @@ export function Composer() {
             <span className="px-1 text-[12px] text-amber-300">音频克隆还没接入，暂时不能生成</span>
           ) : null}
           {studio === "agent" ? <ChatParamsBar upward={!isHome} showEmptyHint={!isHome} /> : null}
-          {studio === "image" ? <ImageParamsBar upward={!isHome} /> : null}
+          {studio === "agent" ? (
+            <AgentAttachmentMenu
+              disabled={agentBusy}
+              onUploadFile={async (file) => {
+                try {
+                  const asset = await uploadFileAndLoadAsset(file, undefined);
+                  insertAssetMention(asset);
+                } catch {
+                  setAttachError("上传到资产库失败，请重试");
+                }
+              }}
+              onSelectAsset={insertAssetMention}
+            />
+          ) : null}
+          {studio === "image" ? <ImageParamsBar upward={!isHome} showEmptyHint={!isHome} /> : null}
           {studio === "video" ? (
-            <VideoParamsBar upward={!isHome} imageCount={videoImageCount} />
+            <VideoParamsBar upward={!isHome} imageCount={videoImageCount} showEmptyHint={!isHome} />
           ) : null}
           {studio === "agent" ? (
             <div className="relative">
@@ -637,53 +648,18 @@ export function Composer() {
               style={floatingMenuStyle(caretTrigger.rect)}
               className="overflow-hidden rounded-2xl border border-white/10 bg-[#222226] p-1.5 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
             >
-              <p className="px-3 py-2 text-[11px] tracking-wide text-zinc-500">引用附件</p>
+              <p className="px-3 py-2 text-[11px] tracking-wide text-zinc-500">引用素材</p>
               <div className="tf-scroll-hide max-h-64 overflow-y-auto">
                 {visibleMentions.length === 0 ? (
-                  <p className="px-3 py-2 text-sm text-zinc-500">没有匹配的附件</p>
+                  <p className="px-3 py-2 text-sm text-zinc-500">资产库还没匹配的素材</p>
                 ) : (
-                  visibleMentions.map((item, index) => {
-                    const MentionIcon =
-                      item.kind === "image"
-                        ? IconImage
-                        : item.kind === "video"
-                          ? IconVideo
-                          : item.kind === "audio"
-                            ? IconWave
-                            : IconFile;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-menu-active={index === activeIndex ? "true" : undefined}
-                        onMouseEnter={() => setActiveIndex(index)}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => insertMention(item.id)}
-                        className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left hover:bg-white/8 ${
-                          index === activeIndex ? "bg-white/10" : ""
-                        }`}
-                      >
-                        <MentionIcon className="size-3.5 text-zinc-300" />
-                        <span className="text-sm text-zinc-100">{mentionLabelFor(attachments, item.id)}</span>
-                        <span className="truncate text-xs text-zinc-500">
-                          {attachmentKindLabel(item.kind)} · {item.name}
-                        </span>
-                      </button>
-                    );
-                  })
+                  <AssetMentionItems
+                    items={visibleMentions}
+                    activeIndex={activeIndex}
+                    onPick={insertAssetMention}
+                    onHoverIndex={setActiveIndex}
+                  />
                 )}
-                <button
-                  type="button"
-                  data-menu-active={activeIndex === visibleMentions.length ? "true" : undefined}
-                  onMouseEnter={() => setActiveIndex(visibleMentions.length)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={pickUpload}
-                  className={`flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm text-zinc-200 hover:bg-white/8 ${
-                    activeIndex === visibleMentions.length ? "bg-white/10" : ""
-                  }`}
-                >
-                  上传附件
-                </button>
               </div>
             </div>,
             document.body,
@@ -737,7 +713,13 @@ export function Composer() {
           ) : (
             <div className="mt-7 w-full">
               {bar}
-              {studio === "agent" ? <ChatModelGuide /> : null}
+              {studio === "agent" ? (
+                <ChatModelGuide />
+              ) : studio === "image" ? (
+                <ImageModelGuide />
+              ) : studio === "video" ? (
+                <VideoModelGuide />
+              ) : null}
             </div>
           )}
           <QuickStart />

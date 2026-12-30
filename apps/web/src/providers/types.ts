@@ -12,6 +12,8 @@ export type ImageRequest = {
   quality: ImageQuality;
   /** http(s) 地址或 data URL。 */
   references: string[];
+  /** ComfyUI 这类本机协议需要的工作流 JSON，占位符在提交时替换。 */
+  workflow?: string;
 };
 
 /** 一次只出一张：同步接口直接给图，异步接口给任务 ID。 */
@@ -19,7 +21,7 @@ export type ImageJob = { images: string[]; taskId?: string };
 
 export type ImageTaskResult = { status: TaskStatus; images?: string[]; error?: string };
 
-export type VideoGenerateMode = "text-to-video" | "image-to-video" | "multi-image-reference";
+export type VideoGenerateMode = import("@/lib/video-models").VideoGenerateMode;
 
 export type VideoRequest = {
   model: string;
@@ -28,10 +30,16 @@ export type VideoRequest = {
   ratio: string;
   duration: number;
   images: string[];
-  /** 文生 / 首尾帧 / 参考图。未传时由协议按图片数量推断。 */
+  /** 参考视频（reference_video / input_video 角色），供多模态参考使用。 */
+  videos?: string[];
+  /** 参考音频（reference_audio 角色），用于音频驱动 / 配乐参考。 */
+  audios?: string[];
+  /** 文生 / 首尾帧 / 参考图 / 参考生。未传时由协议按素材数量推断。 */
   mode?: VideoGenerateMode;
   /** 方舟 Seedance 2.x 的 generate_audio。未传时保持开启。 */
   hasSound?: boolean;
+  /** ComfyUI 这类本机协议需要的工作流 JSON，占位符在提交时替换。 */
+  workflow?: string;
 };
 
 export type VideoTaskResult = { status: TaskStatus; videos?: string[]; progress?: string; error?: string };

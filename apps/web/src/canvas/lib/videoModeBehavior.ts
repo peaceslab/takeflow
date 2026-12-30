@@ -1,3 +1,8 @@
+import {
+  isVideoCapabilityModeCompatible,
+  pickCompatibleVideoCapabilityMode,
+} from "@takeflow/react/core";
+
 import type { VideoModeConfig } from "@canvas/types/api";
 
 type VideoModeCompatibilityConfig = Pick<
@@ -236,71 +241,12 @@ export function resolveVideoExtendBillingOutputDuration(
   return undefined;
 }
 
+/** 兼容判定与模式挑选都收敛到 @takeflow/react 的能力表，这里只保留画布侧的类型别名。 */
 export function isVideoModeCompatible(
   mode: VideoModeCompatibilityConfig,
   counts: VideoModeInputCounts,
 ): boolean {
-  const { imageCount, videoCount, audioCount } = counts;
-
-  if (audioCount > 0 && !mode.supportsAudioReference) {
-    return false;
-  }
-
-  if (mode.value === "multi-image-reference" && imageCount === 0) {
-    return (
-      mode.supportsAudioReference === true &&
-      audioCount > 0 &&
-      videoCount === 0
-    );
-  }
-
-  const minImages = mode.minImages ?? 0;
-  const maxImages = mode.maxImages ?? 0;
-  if (imageCount < minImages || imageCount > maxImages) {
-    return false;
-  }
-
-  if (
-    mode.value === "image-to-video" &&
-    imageCount === 2 &&
-    !mode.supportsFirstLastFrame
-  ) {
-    return false;
-  }
-
-  const hasVideoCapability =
-    mode.supportsVideoReference === true ||
-    mode.minVideos !== undefined ||
-    mode.maxVideos !== undefined;
-  if (
-    (!hasVideoCapability && videoCount !== 0) ||
-    (mode.minVideos !== undefined && videoCount < mode.minVideos) ||
-    (mode.maxVideos !== undefined && videoCount > mode.maxVideos)
-  ) {
-    return false;
-  }
-
-  if (mode.maxAudios !== undefined && audioCount > mode.maxAudios) {
-    return false;
-  }
-
-  // 视频延长必须有参考视频，不能只靠图片或音频。
-  if (mode.value === "video-extend" && videoCount < 1) {
-    return false;
-  }
-
-  // 参考生（video-to-video）必须有至少一类参考素材。
-  // Wan 3.0 的 minVideos=0 是为了允许「只连图 / 只连音频」，不是允许空画布纯 prompt。
-  if (
-    mode.value === "video-to-video" &&
-    imageCount === 0 &&
-    videoCount === 0 &&
-    audioCount === 0
-  ) {
-    return false;
-  }
-
-  return true;
+  return isVideoCapabilityModeCompatible(mode, counts);
 }
 
 /**
@@ -312,34 +258,5 @@ export function pickCompatibleVideoMode(
   counts: VideoModeInputCounts,
   preferred?: string,
 ): string | undefined {
-  const compatible = modes.filter((mode) => isVideoModeCompatible(mode, counts));
-  if (!compatible.length) return undefined;
-  if (preferred && compatible.some((mode) => mode.value === preferred)) {
-    return preferred;
-  }
-  if (counts.videoCount > 0) {
-    const videoToVideo = compatible.find((mode) => mode.value === "video-to-video");
-    if (videoToVideo) return videoToVideo.value;
-  }
-  if (
-    counts.imageCount === 2 &&
-    counts.videoCount === 0 &&
-    counts.audioCount === 0
-  ) {
-    const imageToVideo = compatible.find((mode) => mode.value === "image-to-video");
-    if (imageToVideo) return imageToVideo.value;
-  }
-  if (
-    counts.imageCount === 0 &&
-    counts.videoCount === 0 &&
-    counts.audioCount === 0
-  ) {
-    const textToVideo = compatible.find((mode) => mode.value === "text-to-video");
-    if (textToVideo) return textToVideo.value;
-  }
-  if (counts.imageCount === 1 && counts.videoCount === 0) {
-    const imageToVideo = compatible.find((mode) => mode.value === "image-to-video");
-    if (imageToVideo) return imageToVideo.value;
-  }
-  return compatible[0]?.value;
+  return pickCompatibleVideoCapabilityMode(modes, counts, preferred);
 }

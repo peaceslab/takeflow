@@ -11,6 +11,8 @@ import { resolveConnectableNodeSize } from "@canvas/lib/flow/nodeHandles";
 
 type VideoModeCaps = {
   value: string;
+  /** 能力表下发的输入槽位 id；有它时优先按槽位判定。 */
+  slots?: string[];
   supportsVideoReference?: boolean;
   supportsAudioReference?: boolean;
   minVideos?: number;
@@ -123,18 +125,23 @@ function referenceSourceKind(node: FlowNodeRef): ReferenceSourceKind {
 
 /**
  * 当前视频模式会不会把视频、音频画进操作区。
- * 模式还没对上时视频先算可用，和操作区默认仍展示视频一致；音频要等模式明确支持。
+ * 判定顺序：能力表下发的槽位 → 旧字段。模式还没解析出来时一律放行（fail-open），
+ * 与图片参考始终可选保持一致，避免点选时「无反应」。
  */
 export function videoModeReferenceCaps(
   config: VideoModeCaps | undefined,
 ): VideoReferenceCaps {
-  if (!config) return { video: true, audio: false };
+  if (!config) return { video: true, audio: true };
+  const slots = config.slots ?? [];
   return {
     video:
+      slots.some((id) => id.startsWith("video.")) ||
       config.supportsVideoReference === true ||
       config.minVideos !== undefined ||
       config.maxVideos !== undefined,
-    audio: config.supportsAudioReference === true,
+    audio:
+      slots.some((id) => id.startsWith("audio.")) ||
+      config.supportsAudioReference === true,
   };
 }
 
