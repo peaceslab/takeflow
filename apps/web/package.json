@@ -55,7 +55,7 @@
     "date-fns": "4.1.0",
     "fabric": "5.5.2",
     "lucide-react": "^1.47.0",
-    "mediabunny": "1.46.0",
+    "mediabunny": "1.66.8",
     "nanoid": "5.1.6",
     "next": "16.3.5",
     "next-intl": "4.14.9",
