@@ -122,12 +122,19 @@ export function inferLimits(title: string): VideoLimits {
     ),
     (m) => m[1],
   );
+  if (
+    !resolutions.length &&
+    /^(?:sd[-_.]?2|happy-?wan|wan\d|seedance)/i.test(title)
+  ) {
+    const bare = /(?:^|[-_])(480|720|768|1080)(?=[-_]|$)/.exec(title);
+    if (bare) resolutions.push(bare[1] + "p");
+  }
   const range =
     /(?:^|[^\d.])(\d{1,3})\s*(?:s|秒)?\s*[-~～–至]\s*(\d{1,3})\s*(?:秒|s\b)/i.exec(
       title,
     );
   const exact =
-    /(?:固定|仅支持|只支持|仅限|只能(?:生成)?|时长[:：])\s*(\d{1,3})\s*(?:秒|s\b)/i.exec(
+    /(?:固定(?:时长)?|仅支持|只支持|仅限|只能(?:一次性)?(?:生成|跑)?|时长[:：])\s*(\d{1,3})\s*(?:秒|s\b)/i.exec(
       title,
     );
   const slots = Array.from(
@@ -149,6 +156,11 @@ export function inferLimits(title: string): VideoLimits {
   );
   return cleanLimits({
     ...referenceLimits(title),
+    billing: /按次|一口价|per[-_ ]request/i.test(title)
+      ? "request"
+      : /按秒|per[-_ ]second/i.test(title)
+        ? "second"
+        : undefined,
     resolutions: upperBound && resolutions.length === 1 ? [] : resolutions,
     durations,
   });
@@ -165,18 +177,22 @@ export function token75Limits(row: {
   const range =
     /(\d{1,3})\s*(?:秒|s)?\s*[-~～–至]\s*(\d{1,3})\s*(?:秒|s\b)/i.exec(desc);
   const fixed =
-    /(?:固定|仅支持|只支持|只能生成)\s*(\d{1,3})\s*(?:秒|s\b)/i.exec(desc);
+    /(?:固定(?:时长)?|仅支持|只支持|只能(?:一次性)?(?:生成|跑)?)\s*(\d{1,3})\s*(?:秒|s\b)/i.exec(
+      desc,
+    );
   return cleanLimits({
-    ...referenceLimits(row.id + " " + desc),
     ...referenceCounts(desc),
+    ...referenceLimits(row.id + " " + desc),
     resolutions:
       fromId.resolutions ??
       (bare ? [bare[1] + "p"] : inferLimits(desc).resolutions),
-    durations: range
-      ? durationList(range[1] + "-" + range[2])
-      : fixed
-        ? [+fixed[1]]
-        : fromId.durations,
+    durations:
+      fromId.durations ??
+      (range
+        ? durationList(range[1] + "-" + range[2])
+        : fixed
+          ? [+fixed[1]]
+          : undefined),
     billing:
       row.second || /按秒|元\/秒/.test(desc)
         ? "second"
@@ -189,7 +205,13 @@ export function token75Limits(row: {
 }
 
 function referenceCounts(desc: string): VideoRule {
-  const result: VideoRule = {};
+  const triple =
+    /(?:^|[^0-9])(\d{1,2})\s*\+\s*(\d{1,2})\s*\+\s*(\d{1,2})(?![0-9])/.exec(
+      desc,
+    );
+  const result: VideoRule = triple
+    ? { maxImages: +triple[1], maxVideos: +triple[2], maxAudios: +triple[3] }
+    : {};
   for (const [key, re] of [
     ["maxImages", /(\d{1,2})\s*(?:张)?图/],
     ["maxVideos", /(\d{1,2})\s*(?:个|段)?视频/],

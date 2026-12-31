@@ -105,7 +105,9 @@ export function parseOpenAIModels(data: unknown): FetchedChannelModel[] {
     const type = readModelType(item);
     const row = item && typeof item === "object" ? item as Record<string,unknown> : {};
     const title = [row.display_name, row.displayName, row.name, row.title].find((value): value is string => typeof value === "string" && !!value.trim());
-    const videoCatalog = cleanLimits({maxImages:row.max_reference_images,maxVideos:row.max_reference_videos,maxAudios:row.max_reference_audios,sound:row.supports_sound,byResolution:row.by_resolution,resolutions:row.supported_resolutions ?? row.resolutions, durations:row.supported_durations ?? row.durations, billing:row.billing_unit});
+    const duration = row.supported_durations ?? row.durations ?? (row.fixed_duration != null ? [row.fixed_duration] : undefined);
+    const resolutions = row.supported_resolutions ?? row.resolutions ?? (row.fixed_resolution != null ? [row.fixed_resolution] : undefined);
+    const videoCatalog = cleanLimits({maxImages:row.max_reference_images,maxVideos:row.max_reference_videos,maxAudios:row.max_reference_audios,sound:row.supports_sound,byResolution:row.by_resolution,resolutions, durations:Array.isArray(duration)?duration.map(value=>typeof value==="string" ? Number(value.replace(/s$/i,"")) : value):undefined, billing:row.billing_unit==="per_request"?"request":row.billing_unit==="per_second"?"second":row.billing_unit});
     models.push({id,...(type ? {type} : {}),...(title ? {name:title.trim()} : {}),...(Object.keys(videoCatalog).length ? {videoCatalog} : {})});
   }
   return models.sort((a, b) => a.id.localeCompare(b.id));

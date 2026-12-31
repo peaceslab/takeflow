@@ -19,7 +19,7 @@ import {
   useCallback,
   useDeferredValue,
 } from "react";
-import { useNodeId, useStore } from "@xyflow/react";
+import { useNodeId, useReactFlow, useStore } from "@xyflow/react";
 import { createPortal } from "react-dom";
 import {
   PromptEditor,
@@ -96,7 +96,11 @@ import {
   BookOpen,
   Loader2,
   ArrowLeft,
+  Crosshair,
+  ArrowLeftRight,
 } from "lucide-react";
+import { getOssAccessibleUrl } from "@canvas/lib/api/oss";
+import { AudioWaveform } from "@canvas/components/flow/AudioWaveform";
 import { FlowSubmitPill } from "@canvas/components/flow/FlowSubmitPill";
 import { NodeFailureNoticeBanner } from "@canvas/components/flow/NodeFailureNotice";
 import { Badge } from "@canvas/components/ui/badge";
@@ -216,6 +220,8 @@ export interface NodeOperationGenerateParams {
   predecessorImages?: string[];
   /** 前置视频 URL 顺序（预留） */
   predecessorVideos?: string[];
+  /** 前置音频 URL 顺序（预留） */
+  predecessorAudios?: string[];
   /** 与 predecessorImages 对应的前置节点 ID */
   predecessorImageNodeIds?: string[];
   /** 与 predecessorVideos 对应的前置节点 ID */
@@ -1384,6 +1390,7 @@ export function NodeOperationPanel({
       ...buildSlashGenerateParams(),
       predecessorImages: localMedia?.images ?? [],
       predecessorVideos: localMedia?.videos ?? [],
+      predecessorAudios: localMedia?.audios ?? [],
       predecessorImageNodeIds: localMedia?.imageNodeIds ?? [],
       predecessorVideoNodeIds: localMedia?.videoNodeIds ?? [],
       predecessorAudioNodeIds: localMedia?.audioNodeIds ?? [],
@@ -1814,7 +1821,7 @@ export function NodeOperationPanel({
     setLibrarySyncToken((token) => (token ?? 0) + 1);
   };
   const panelCornerActions = (
-    <div className="flex shrink-0 items-center justify-between">
+    <div className="flex shrink-0 items-start justify-between gap-3">
       {draftFinal ? (
         <div className="flex min-w-0 items-center gap-2">
           <button
@@ -1834,29 +1841,117 @@ export function NodeOperationPanel({
           </span>
         </div>
       ) : (
-      <button
-        type="button"
-        disabled={isReadOnly}
-        title={t("ops.reference")}
-        aria-label={t("ops.reference")}
-        aria-pressed={referencePicking}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (!nodeId || isReadOnly) return;
-          // 放大弹窗会挡住画布，进入点选前先还原到节点下方。
-          if (expanded) switchPresentationMode(false);
-          toggleReferencePick(nodeId);
-        }}
-        className={cn(
-          "inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs text-foreground transition-colors nodrag nopan prevent-zoom focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-          referencePicking ? "bg-accent" : "bg-muted hover:bg-accent",
-        )}
-      >
-        <Plus className="h-3.5 w-3.5" />
-        {t("ops.reference")}
-      </button>
+        <div className="flex flex-1 min-w-0 flex-wrap items-center gap-2 max-h-48 overflow-y-auto nodrag">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragEnd={handleMediaDragEnd}
+          >
+            {/* 显示图片（可拖拽排序） */}
+            <SortableContext items={imageIds}>
+              {localMedia?.images.map((imageUrl, index) => (
+                <SortableMediaItem
+                  key={imageIds[index] ?? `image-${index}-${imageUrl}`}
+                  id={imageIds[index] ?? `image-${index}-${imageUrl}`}
+                  type="image"
+                  url={imageUrl}
+                  index={index}
+                  sourceNodeId={localMedia.imageNodeIds?.[index]}
+                  targetNodeId={nodeId ?? undefined}
+                  onDelete={isReadOnly ? undefined : onDeletePredecessorUrl}
+                  onSwap={
+                    isReadOnly || !nodeId
+                      ? undefined
+                      : () => {
+                          if (expanded) switchPresentationMode(false);
+                          toggleReferencePick(nodeId);
+                        }
+                  }
+                />
+              ))}
+            </SortableContext>
+
+            {/* 显示视频（可拖拽排序） */}
+            {showVideoPredecessors && (
+              <SortableContext items={videoIds}>
+                {localMedia?.videos.map((videoUrl, index) => (
+                  <SortableMediaItem
+                    key={videoIds[index] ?? `video-${index}-${videoUrl}`}
+                    id={videoIds[index] ?? `video-${index}-${videoUrl}`}
+                    type="video"
+                    url={videoUrl}
+                    index={index}
+                    sourceNodeId={localMedia.videoNodeIds?.[index]}
+                    targetNodeId={nodeId ?? undefined}
+                    onDelete={isReadOnly ? undefined : onDeletePredecessorUrl}
+                    onSwap={
+                      isReadOnly || !nodeId
+                        ? undefined
+                        : () => {
+                            if (expanded) switchPresentationMode(false);
+                            toggleReferencePick(nodeId);
+                          }
+                    }
+                  />
+                ))}
+              </SortableContext>
+            )}
+
+            {/* 显示音频：仅当当前模式支持音频输入时展示 */}
+            {showAudioPredecessors && (
+              <SortableContext items={audioIds}>
+                {localMedia?.audios?.map((audioUrl, index) => (
+                  <SortableMediaItem
+                    key={audioIds[index] ?? `audio-${index}-${audioUrl}`}
+                    id={audioIds[index] ?? `audio-${index}-${audioUrl}`}
+                    type="audio"
+                    url={audioUrl}
+                    index={index}
+                    sourceNodeId={localMedia.audioNodeIds?.[index]}
+                    targetNodeId={nodeId ?? undefined}
+                    onDelete={isReadOnly ? undefined : onDeletePredecessorUrl}
+                    onSwap={
+                      isReadOnly || !nodeId
+                        ? undefined
+                        : () => {
+                            if (expanded) switchPresentationMode(false);
+                            toggleReferencePick(nodeId);
+                          }
+                    }
+                  />
+                ))}
+              </SortableContext>
+            )}
+          </DndContext>
+
+          {/* + 号按钮：默认是 + 号，而不是 +参考，不用带字 */}
+          {!isReadOnly && (
+            <button
+              type="button"
+              disabled={isReadOnly}
+              title={t("ops.reference")}
+              aria-label={t("ops.reference")}
+              aria-pressed={referencePicking}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (!nodeId || isReadOnly) return;
+                // 放大弹窗会挡住画布，进入点选前先还原到节点下方。
+                if (expanded) switchPresentationMode(false);
+                toggleReferencePick(nodeId);
+              }}
+              className={cn(
+                "relative size-12 shrink-0 rounded-lg flex items-center justify-center transition-colors nodrag nopan prevent-zoom focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+                referencePicking
+                  ? "bg-accent text-accent-foreground border-2 border-[#c4d6f4] ring-1 ring-[#c4d6f4]"
+                  : "bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-400 hover:text-zinc-200 border border-white/10 hover:border-[#c4d6f4]",
+              )}
+            >
+              <Plus className="size-5" />
+            </button>
+          )}
+        </div>
       )}
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 shrink-0 pt-1">
         {!promptLocked ? (
           <button
             type="button"
@@ -1927,68 +2022,6 @@ export function NodeOperationPanel({
       )}
     >
       {panelCornerActions}
-      {/* 🖼️ 前置节点媒体预览区域 */}
-      {!isDraftFinal &&
-        localMedia &&
-        (localMedia.images.length > 0 ||
-          (showVideoPredecessors && localMedia.videos.length > 0) ||
-          (showAudioPredecessors && (localMedia.audios?.length ?? 0) > 0)) && (
-          <div className={cn("space-y-2", expanded && "shrink-0")}>
-            <DndContext
-              sensors={sensors}
-              collisionDetection={pointerWithin}
-              onDragEnd={handleMediaDragEnd}
-            >
-              <div className="flex flex-wrap gap-2 max-h-50 overflow-y-auto nodrag">
-                {/* 显示图片（可拖拽排序） */}
-                <SortableContext items={imageIds}>
-                  {localMedia.images.map((imageUrl, index) => (
-                    <SortableMediaItem
-                      key={imageIds[index] ?? `image-${index}-${imageUrl}`}
-                      id={imageIds[index] ?? `image-${index}-${imageUrl}`}
-                      type="image"
-                      url={imageUrl}
-                      index={index}
-                      onDelete={isReadOnly ? undefined : onDeletePredecessorUrl}
-                    />
-                  ))}
-                </SortableContext>
-
-                {/* 显示视频（可拖拽排序） */}
-                {showVideoPredecessors && (
-                  <SortableContext items={videoIds}>
-                    {localMedia.videos.map((videoUrl, index) => (
-                      <SortableMediaItem
-                        key={videoIds[index] ?? `video-${index}-${videoUrl}`}
-                        id={videoIds[index] ?? `video-${index}-${videoUrl}`}
-                        type="video"
-                        url={videoUrl}
-                        index={index}
-                        onDelete={isReadOnly ? undefined : onDeletePredecessorUrl}
-                      />
-                    ))}
-                  </SortableContext>
-                )}
-
-                {/* 显示音频：仅当当前模式支持音频输入时展示 */}
-                {showAudioPredecessors && (
-                  <SortableContext items={audioIds}>
-                    {localMedia.audios?.map((audioUrl, index) => (
-                      <SortableMediaItem
-                        key={audioIds[index] ?? `audio-${index}-${audioUrl}`}
-                        id={audioIds[index] ?? `audio-${index}-${audioUrl}`}
-                        type="audio"
-                        url={audioUrl}
-                        index={index}
-                        onDelete={isReadOnly ? undefined : onDeletePredecessorUrl}
-                      />
-                    ))}
-                  </SortableContext>
-                )}
-              </div>
-            </DndContext>
-          </div>
-        )}
 
       {/* 仅图片节点：选择 slash 项后只在上方显示标签，删除即移除 */}
       {enableSlashMenu && localTags.length > 0 && (
@@ -3979,7 +4012,186 @@ interface SortableMediaItemProps {
   type: "image" | "video" | "audio";
   url: string;
   index: number;
+  sourceNodeId?: string;
+  targetNodeId?: string;
   onDelete?: (url: string) => void;
+  onSwap?: () => void;
+}
+
+function HoverImage({ url }: { url: string }) {
+  const [fallbackSrc, setFallbackSrc] = useState<string | null>(null);
+  const triedFallbackRef = useRef(false);
+
+  return (
+    <img
+      src={fallbackSrc ?? url}
+      alt=""
+      className="w-full max-h-[340px] object-contain block bg-zinc-950"
+      draggable={false}
+      onError={() => {
+        if (triedFallbackRef.current) return;
+        triedFallbackRef.current = true;
+        void getOssAccessibleUrl(url).then((next) => {
+          if (next && next !== url) setFallbackSrc(next);
+        });
+      }}
+    />
+  );
+}
+
+function HoverVideo({ url }: { url: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [fallbackSrc, setFallbackSrc] = useState<string | null>(null);
+  const triedFallbackRef = useRef(false);
+  const src = fallbackSrc ?? url;
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const start = async () => {
+      try {
+        await video.play();
+      } catch {
+        video.muted = true;
+        try {
+          await video.play();
+        } catch {
+          // 保留原生控件
+        }
+      }
+    };
+    void start();
+    return () => {
+      video.pause();
+    };
+  }, [src]);
+
+  return (
+    <video
+      ref={videoRef}
+      src={src}
+      className="w-full max-h-[340px] object-contain block bg-zinc-950"
+      playsInline
+      autoPlay
+      controls
+      loop
+      preload="auto"
+      onError={() => {
+        if (triedFallbackRef.current) return;
+        triedFallbackRef.current = true;
+        void getOssAccessibleUrl(url).then((next) => {
+          if (next && next !== url) setFallbackSrc(next);
+        });
+      }}
+    />
+  );
+}
+
+function MediaHoverPreviewPortal({
+  type,
+  url,
+  anchorRect,
+  sourceNodeId,
+  onMouseEnter,
+  onMouseLeave,
+  onSwap,
+}: {
+  type: "image" | "video" | "audio";
+  url: string;
+  anchorRect: DOMRect;
+  sourceNodeId?: string;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+  onSwap?: () => void;
+}) {
+  const t = useTranslations("flow");
+  const { fitView, getNode } = useReactFlow();
+  const POPUP_W = 240;
+  const POPUP_GAP = 8;
+
+  const spaceAbove = anchorRect.top;
+  const showAbove = spaceAbove > 280;
+  const top = showAbove ? anchorRect.top : anchorRect.bottom;
+
+  let left = anchorRect.left;
+  if (typeof window !== "undefined") {
+    left = Math.max(8, Math.min(left, window.innerWidth - POPUP_W - 8));
+  }
+
+  const handleLocate = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!sourceNodeId) return;
+    const node = getNode(sourceNodeId);
+    if (node) {
+      fitView({
+        nodes: [{ id: sourceNodeId }],
+        padding: 0.3,
+        duration: 350,
+      });
+    }
+  };
+
+  const handleSwap = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onSwap?.();
+  };
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      style={{
+        position: "fixed",
+        top,
+        left,
+        width: POPUP_W,
+        zIndex: 99999,
+        transform: showAbove ? "translateY(-100%)" : "none",
+        paddingTop: showAbove ? 0 : POPUP_GAP,
+        paddingBottom: showAbove ? POPUP_GAP : 0,
+      }}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      className="nodrag nopan nowheel"
+    >
+      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-zinc-950 shadow-2xl">
+        {type === "image" && <HoverImage url={url} />}
+        {type === "video" && <HoverVideo url={url} />}
+        {type === "audio" && (
+          <div className="relative h-28 w-full bg-zinc-900 p-2 flex items-center justify-center">
+            <AudioWaveform src={url} autoPlay barColor="#22d3ee" />
+          </div>
+        )}
+
+        {/* 悬停大图右下角操作按钮：定位节点 与 替换参考 */}
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 z-10">
+          {sourceNodeId ? (
+            <button
+              type="button"
+              title={t("ops.locatePredecessor")}
+              aria-label={t("ops.locatePredecessor")}
+              onClick={handleLocate}
+              className="size-8 flex items-center justify-center rounded-full bg-zinc-900/85 hover:bg-zinc-800 text-white backdrop-blur-md border border-white/20 transition-colors shadow-md cursor-pointer"
+            >
+              <Crosshair className="size-4" />
+            </button>
+          ) : null}
+          {onSwap ? (
+            <button
+              type="button"
+              title={t("ops.swapReference")}
+              aria-label={t("ops.swapReference")}
+              onClick={handleSwap}
+              className="size-8 flex items-center justify-center rounded-full bg-zinc-900/85 hover:bg-zinc-800 text-white backdrop-blur-md border border-white/20 transition-colors shadow-md cursor-pointer"
+            >
+              <ArrowLeftRight className="size-4" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 function SortableMediaItemInner({
@@ -3987,7 +4199,9 @@ function SortableMediaItemInner({
   type,
   url,
   index,
+  sourceNodeId,
   onDelete,
+  onSwap,
 }: SortableMediaItemProps) {
   const t = useTranslations("flow");
   const {
@@ -3999,53 +4213,116 @@ function SortableMediaItemInner({
     isDragging,
   } = useSortable({ id });
 
+  const [isHovered, setIsHovered] = useState(false);
+  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  const itemRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current != null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => clearCloseTimer, []);
+
+  const handleMouseEnter = () => {
+    if (isDragging) return;
+    clearCloseTimer();
+    if (itemRef.current) {
+      setAnchorRect(itemRef.current.getBoundingClientRect());
+      setIsHovered(true);
+    }
+  };
+
+  const handleMouseLeave = () => {
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => {
+      setIsHovered(false);
+      setAnchorRect(null);
+    }, 180);
+  };
+
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition: isDragging ? undefined : transition,
-    // 仅在实际发生 transform 时才开启 GPU 合成层，避免所有项目常态占用 GPU 内存
     willChange: transform ? "transform" : "auto",
   };
 
-  /** 右上角删除按钮：阻止事件冒泡防止触发拖拽 */
+  const setCombinedRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      setNodeRef(node);
+      itemRef.current = node;
+    },
+    [setNodeRef],
+  );
+
+  /** 右上角删除按钮：悬浮时显示黑底白叉徽标 */
   const deleteBtn = onDelete ? (
     <button
       type="button"
-      className="absolute top-0.5 right-0.5 z-10 w-4 h-4 flex items-center justify-center rounded-full bg-black/60 text-white/80 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+      title={t("ops.delete") ?? "删除"}
+      aria-label={t("ops.delete") ?? "删除"}
+      className="absolute -top-1.5 -right-1.5 z-20 size-5 flex items-center justify-center rounded-full bg-black text-white/90 hover:text-white border border-zinc-700/60 shadow-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation();
         onDelete(url);
       }}
     >
-      <X className="w-2.5 h-2.5" />
+      <X className="size-3 stroke-[2.5]" />
     </button>
   ) : null;
+
+  /** 左上角圆形序号徽标 */
+  const indexBadge = (
+    <div className="absolute top-1 left-1 z-10 size-4.5 rounded-full bg-black/60 backdrop-blur-xs flex items-center justify-center text-[10px] font-medium text-white select-none pointer-events-none">
+      {index + 1}
+    </div>
+  );
+
+  const itemBorderClass = cn(
+    "relative size-12 shrink-0 rounded-lg overflow-visible border transition-all duration-150 group cursor-grab active:cursor-grabbing",
+    isHovered
+      ? "border-[#c4d6f4] ring-1 ring-[#c4d6f4]"
+      : "border-border/50 hover:border-[#c4d6f4] hover:ring-1 hover:ring-[#c4d6f4]",
+    isDragging && "opacity-60",
+  );
 
   if (type === "image") {
     return (
       <div
-        ref={setNodeRef}
+        ref={setCombinedRef}
         style={style}
-        className={`relative size-12 rounded overflow-hidden border border-border/50 hover:border-primary/50 transition-colors group cursor-grab active:cursor-grabbing ${
-          isDragging ? "opacity-60" : ""
-        }`}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={itemBorderClass}
         {...attributes}
         {...listeners}
       >
-        <Image
-          src={url}
-          alt={t("ops.upstreamImage", { index: index + 1 })}
-          fill
-          className="object-cover pointer-events-none"
-          unoptimized
-        />
-        <div className="absolute bottom-1 left-0 right-0 flex justify-center">
-          <span className="flex items-center gap-0.5 text-xs text-white/90 bg-black/50 px-1.5 py-0.5 rounded">
-            <ImageIcon className="w-3 h-3" />
-            {index + 1}
-          </span>
+        <div className="size-full rounded-lg overflow-hidden relative">
+          <Image
+            src={url}
+            alt={t("ops.upstreamImage", { index: index + 1 })}
+            fill
+            className="object-cover pointer-events-none"
+            unoptimized
+          />
         </div>
+        {indexBadge}
         {deleteBtn}
+        {isHovered && anchorRect && !isDragging ? (
+          <MediaHoverPreviewPortal
+            type="image"
+            url={url}
+            anchorRect={anchorRect}
+            sourceNodeId={sourceNodeId}
+            onMouseEnter={clearCloseTimer}
+            onMouseLeave={handleMouseLeave}
+            onSwap={onSwap}
+          />
+        ) : null}
       </div>
     );
   }
@@ -4054,52 +4331,56 @@ function SortableMediaItemInner({
     const bars = [3, 6, 10, 14, 10, 7, 12, 9, 5, 8, 13, 6, 4];
     return (
       <div
-        ref={setNodeRef}
+        ref={setCombinedRef}
         style={style}
-        className={`relative size-12 rounded overflow-hidden border border-border/50 hover:border-primary/50 transition-colors group cursor-grab active:cursor-grabbing ${
-          isDragging ? "opacity-60" : ""
-        }`}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={itemBorderClass}
         {...attributes}
         {...listeners}
       >
-        {/* 深色背景 */}
-        <div className="absolute inset-0 bg-zinc-900" />
-        {/* 波形装饰条（SVG，颜色固定可见） */}
-        <svg
-          className="absolute inset-0 w-full h-full"
-          viewBox="0 0 80 80"
-          preserveAspectRatio="none"
-        >
-          {bars.map((h, i) => {
-            const barW = 4;
-            const gap = 2;
-            const totalW = bars.length * (barW + gap) - gap;
-            const startX = (80 - totalW) / 2;
-            const x = startX + i * (barW + gap);
-            const barH = h * 3;
-            const y = (80 - barH) / 2;
-            return (
-              <rect
-                key={i}
-                x={x}
-                y={y}
-                width={barW}
-                height={barH}
-                rx={2}
-                fill="#22d3ee"
-                fillOpacity={0.8}
-              />
-            );
-          })}
-        </svg>
-        {/* 序号 */}
-        <div className="absolute bottom-1 left-0 right-0 flex justify-center">
-          <span className="flex items-center gap-0.5 text-xs text-white/90 bg-black/50 px-1.5 py-0.5 rounded">
-            <Music2 className="w-3 h-3" />
-            {index + 1}
-          </span>
+        <div className="size-full rounded-lg overflow-hidden relative bg-zinc-900">
+          <svg
+            className="absolute inset-0 w-full h-full"
+            viewBox="0 0 80 80"
+            preserveAspectRatio="none"
+          >
+            {bars.map((h, i) => {
+              const barW = 4;
+              const gap = 2;
+              const totalW = bars.length * (barW + gap) - gap;
+              const startX = (80 - totalW) / 2;
+              const x = startX + i * (barW + gap);
+              const barH = h * 3;
+              const y = (80 - barH) / 2;
+              return (
+                <rect
+                  key={i}
+                  x={x}
+                  y={y}
+                  width={barW}
+                  height={barH}
+                  rx={2}
+                  fill="#22d3ee"
+                  fillOpacity={0.8}
+                />
+              );
+            })}
+          </svg>
         </div>
+        {indexBadge}
         {deleteBtn}
+        {isHovered && anchorRect && !isDragging ? (
+          <MediaHoverPreviewPortal
+            type="audio"
+            url={url}
+            anchorRect={anchorRect}
+            sourceNodeId={sourceNodeId}
+            onMouseEnter={clearCloseTimer}
+            onMouseLeave={handleMouseLeave}
+            onSwap={onSwap}
+          />
+        ) : null}
       </div>
     );
   }
@@ -4107,31 +4388,41 @@ function SortableMediaItemInner({
   // video
   return (
     <div
-      ref={setNodeRef}
+      ref={setCombinedRef}
       style={style}
-      className={`relative size-12 rounded overflow-hidden border border-border/50 hover:border-primary/50 transition-colors group cursor-grab active:cursor-grabbing ${
-        isDragging ? "opacity-60" : ""
-      }`}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={itemBorderClass}
       {...attributes}
       {...listeners}
     >
-      <video
-        src={url}
-        className="w-full h-full object-cover pointer-events-none"
-        muted
-        playsInline
-        preload="metadata"
-      />
-      <div className="absolute inset-0 bg-black/40 flex items-center justify-center pointer-events-none">
-        <span className="text-white text-base">▶️</span>
+      <div className="size-full rounded-lg overflow-hidden relative">
+        <video
+          src={url}
+          className="w-full h-full object-cover pointer-events-none"
+          muted
+          playsInline
+          preload="metadata"
+        />
+        <div className="absolute inset-0 bg-black/40 flex items-center justify-center pointer-events-none">
+          <span className="flex size-5 items-center justify-center rounded-full bg-black/60 text-white text-[10px] pl-0.5">
+            ▶
+          </span>
+        </div>
       </div>
-      <div className="absolute bottom-1 left-0 right-0 flex justify-center">
-        <span className="flex items-center gap-0.5 text-xs text-white/90 bg-black/50 px-1.5 py-0.5 rounded">
-          <Video className="w-3 h-3" />
-          {index + 1}
-        </span>
-      </div>
+      {indexBadge}
       {deleteBtn}
+      {isHovered && anchorRect && !isDragging ? (
+        <MediaHoverPreviewPortal
+          type="video"
+          url={url}
+          anchorRect={anchorRect}
+          sourceNodeId={sourceNodeId}
+          onMouseEnter={clearCloseTimer}
+          onMouseLeave={handleMouseLeave}
+          onSwap={onSwap}
+        />
+      ) : null}
     </div>
   );
 }

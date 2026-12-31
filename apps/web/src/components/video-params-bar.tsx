@@ -48,10 +48,14 @@ export function VideoModelGuide() {
 export function VideoParamsBar({
   upward = true,
   imageCount = 0,
+  videoCount = 0,
+  audioCount = 0,
   showEmptyHint = true,
 }: {
   upward?: boolean;
   imageCount?: number;
+  videoCount?: number;
+  audioCount?: number;
   /** 没有可用模型时是否在工具栏内提示；首页改为在输入框下方展示引导卡片。 */
   showEmptyHint?: boolean;
 }) {
@@ -59,14 +63,16 @@ export function VideoParamsBar({
   const options = useModelOptions("video");
   const [menu, setMenu] = useState<MenuKey>(null);
   const spec = specForVideoModel(videoParams.model, videoParams.channel);
-  const resolutions = allowedResolutions(spec, { imageCount });
+  const resolutions = allowedResolutions(spec, {
+    imageCount,
+    videoCount,
+    audioCount,
+  });
   const rule = rulesFor(spec, videoParams.resolution);
   const selected = selectionValue(videoParams.channel, videoParams.model);
   const current = options?.find((item) => item.value === selected);
-  const modes = modesFor(spec, videoParams.resolution).filter(
-    (m) => !m.supportsVideoReference,
-  );
-  const counts = { imageCount, videoCount: 0, audioCount: 0 };
+  const modes = modesFor(spec, videoParams.resolution);
+  const counts = { imageCount, videoCount, audioCount };
   const activeMode =
     modes.find(
       (m) =>
@@ -180,8 +186,8 @@ export function VideoParamsBar({
           {modes.map((item) => {
             const compatible = isVideoCapabilityModeCompatible(item, {
               imageCount,
-              videoCount: 0,
-              audioCount: 0,
+              videoCount,
+              audioCount,
             });
             return (
               <ParamsChip
@@ -192,7 +198,7 @@ export function VideoParamsBar({
                   compatible
                     ? undefined
                     : imageCount === 0
-                      ? "先上传参考图"
+                      ? "请检查参考素材类型和数量"
                       : "当前参考图数量不支持"
                 }
                 onClick={() => {

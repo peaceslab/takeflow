@@ -280,17 +280,25 @@ export const TextNode = memo(function TextNode({
 
       const userPromptLine = (params?.userPromptLine ?? localPrompt).trim();
 
-      const { texts, images } = processPredecessorData(completedInputs, {
+      const { texts, images, videos, audios } = processPredecessorData(completedInputs, {
         collectImages: true,
+        collectVideos: true,
+        collectAudios: true,
         getNodes,
         imageOrder: orderedPredecessorImages,
         imageNodeOrder: params?.predecessorImageNodeIds,
+        videoOrder: params?.predecessorVideos,
+        videoNodeOrder: params?.predecessorVideoNodeIds,
+        audioOrder: params?.predecessorAudios,
+        audioNodeOrder: params?.predecessorAudioNodeIds,
       });
+
+      const hasMedia = images.length > 0 || videos.length > 0 || (audios?.length ?? 0) > 0;
 
       const finalPrompt = resolveTextNodeSubmitPrompt(
         texts,
         userPromptLine,
-        images.length > 0,
+        hasMedia,
       );
       if (hasUnfilledPromptArgument(finalPrompt)) {
         toast.error("提示词里还有没填的参数，请先改完再生成");
@@ -307,6 +315,7 @@ export const TextNode = memo(function TextNode({
         ...buildPredecessorNodeOrderData({
           imageNodeIds: params?.predecessorImageNodeIds,
           videoNodeIds: params?.predecessorVideoNodeIds,
+          audioNodeIds: params?.predecessorAudioNodeIds,
         }),
       });
 
@@ -363,8 +372,11 @@ export const TextNode = memo(function TextNode({
       groupSkipHistoryRef.current = true;
       return handleGenerate({
         predecessorImages: predecessorMedia.images,
+        predecessorVideos: predecessorMedia.videos,
+        predecessorAudios: predecessorMedia.audios,
         predecessorImageNodeIds: predecessorMedia.imageNodeIds,
         predecessorVideoNodeIds: predecessorMedia.videoNodeIds,
+        predecessorAudioNodeIds: predecessorMedia.audioNodeIds,
       });
     },
   });
@@ -498,6 +510,8 @@ export const TextNode = memo(function TextNode({
           }
           canGenerate={canGenerate}
           predecessorMedia={predecessorMedia}
+          showVideoPredecessors
+          showAudioPredecessors
           onPredecessorMediaOrderChange={(mediaOrder) =>
             updateNode(id, buildPredecessorNodeOrderData(mediaOrder))
           }

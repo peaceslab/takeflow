@@ -138,6 +138,7 @@ function collectImages(value: unknown, out: string[], depth = 0) {
   if (!rec) return;
 
   pushImageUrl(rec.url, out);
+  pushImageUrl(rec.imageUrl, out);
   pushImageUrl(rec.image_url, out);
   pushImageUrl(asRecord(rec.image_url)?.url, out);
   pushImageUrl(rec.image, out);
@@ -149,6 +150,7 @@ function collectImages(value: unknown, out: string[], depth = 0) {
 
   collectImages(rec.data, out, depth + 1);
   collectImages(rec.images, out, depth + 1);
+  collectImages(rec.imageUrls, out, depth + 1);
   collectImages(rec.image_urls, out, depth + 1);
   collectImages(rec.urls, out, depth + 1);
   collectImages(rec.output, out, depth + 1);

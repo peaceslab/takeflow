@@ -4,6 +4,7 @@
  */
 export const MEDIA_PROTOCOLS = [
   { id: "openai-images", capability: "image", label: "OpenAI 生图", path: "POST /v1/images/generations" },
+  { id: "mj-proxy", capability: "image", label: "Midjourney Proxy", path: "POST /mj/submit/imagine" },
   { id: "media-image", capability: "image", label: "媒体接口生图", path: "POST /v1/media/generate" },
   { id: "ark-image", capability: "image", label: "火山方舟生图", path: "POST /api/v3/images/generations" },
   {
@@ -20,6 +21,8 @@ export const MEDIA_PROTOCOLS = [
     path: "POST /v1beta/models/{model}:generateContent",
   },
   { id: "comfyui-image", capability: "image", label: "ComfyUI 本机工作流", path: "POST /prompt" },
+  { id: "openrouter-video", capability: "video", label: "OpenRouter 视频", path: "POST /api/v1/videos" },
+  { id: "token75-video", capability: "video", label: "Token75 多模态视频", path: "POST /v1/videos" },
   { id: "openai-video", capability: "video", label: "OpenAI 视频", path: "POST /v1/videos" },
   { id: "media-video", capability: "video", label: "媒体接口视频", path: "POST /v1/media/generate" },
   { id: "ark-video", capability: "video", label: "火山方舟视频", path: "POST /api/v3/contents/generations/tasks" },

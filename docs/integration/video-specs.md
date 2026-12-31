@@ -40,3 +40,19 @@ Token75 目录通过公开价格接口按 ID 匹配。其他兼容渠道支持 s
 只在渠道提供了明确的线性单价时填写预估单价。按次与按秒均可使用 CNY、USD 或 credits。SDK 的 estimateVideoCost 接受整数微单位的 price.micros（一个单位等于一百万微单位），计费单位必须与 price.unit 相同。按 Token、阶梯计费、会员折扣和复杂混合计价不显示猜测金额。预估仅供创作前参考，不作为结算依据。
 
 视频创建失败后不会自动切换渠道或协议。规格建议只提取明确的单个分辨率或秒数，在本机保留七天，原始错误不会写入建议。确认应用只修改设置，用户自行决定是否再次提交。
+
+### 视频渠道与 SKU
+
+模型 ID 按渠道原样保存和发送。切换 `sd-2.5-480P` 和 `sd-2.5-720P` 要切换模型。Token75 的单档 ID、明确秒数后缀及模型 ID 中的禁用标记优先于冲突设置。比如 `novideo` 仅禁止参考视频。禁止全部参考请把三种素材上限都设为 0。Token75 目录的 request_count、seconds、tokens 分别表示按次、按秒和按 Token。按次模型只有在明确声明单一时长时才锁定秒数。以 `sd-2.5-480-fixed` 为例，本次目录给出的范围是 4–30 秒。
+
+其他渠道若只有一个固定档位，可在模型列表中声明以下字段，或在设置中仅勾选一个分辨率，把时长填写为 30，计费选择按次。
+
+```json
+{"id":"opaque","type":"video","fixed_resolution":"480p","fixed_duration":30,"billing_unit":"per_request"}
+```
+
+- Token75 使用 [AIGAS 视频协议](https://aigasapi.com/docs/api/videos) 的 JSON 请求。首尾帧和参考素材按角色提交。按 [Token75 公开目录](https://www.token75.com/api/pricing) 匹配计费字段，目录中的单价示例不能确定时长。
+- [OpenRouter](https://openrouter.ai/docs/api_reference/videos) 从 /videos/models 补充生成模型，跟随官方区域轮询地址。旧版手工锁定了通用协议的模型需手动选择 OpenRouter 视频或 Token75 多模态视频。未锁定的记录自动迁移。
+- [fal](https://fal.ai/docs/api-reference/inference-api/queue/submit) 在渠道设置中读取已启用视频端点的输入定义。生成时再次检查枚举和素材字段，读取失败或不匹配时停止提交。针对仅支持特殊必填字段的端点需要专门适配。
+- 火山方舟使用 contents/generations/tasks 并按角色提交素材。百炼万相 2.6 的 t2v 只接受文字，i2v 使用首帧， [r2v](https://help.aliyun.com/zh/model-studio/legacy-wan-reference-to-video-api-reference) 使用 reference_urls，图和视频共 1–5 个，时长 2–10 秒。
+- Token75、百炼和部分 OpenRouter 素材需要上游能下载的地址。本机文件会通过已配置的 S3 兼容存储上传，私有对象使用临时签名。未配置时请使用可访问的外部素材。存储中的副本遵循用户的桶生命周期策略。

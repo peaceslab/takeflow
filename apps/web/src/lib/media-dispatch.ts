@@ -179,13 +179,25 @@ export async function startVideo(
   images: string[],
   origin?: string,
   signal?: AbortSignal,
+  attachments:MessageAttachment[]=[],
 ): Promise<{ ok: boolean; error?: string; taskId?: string }> {
   const spec=specForVideoModel(params.model,target.channelId,target.videoLimits,target.protocol);
-  const counts={imageCount:images.length,videoCount:0,audioCount:0};
+  const sources=(kind:"video"|"audio")=>attachments.filter(item=>item.kind===kind).map(item=>item.remoteUrl||item.dataUrl);
+  let videos=sources("video"),audios=sources("audio");
+  const counts={imageCount:images.length,videoCount:videos.length,audioCount:audios.length};
   const modes=modesFor(spec,params.resolution);
   const mode=modes.find(m=>m.value===params.mode && isVideoCapabilityModeCompatible(m,counts))?.value ?? pickCompatibleVideoCapabilityMode(modes,counts);
   const error=videoConstraintError(spec,{...counts,resolution:params.resolution,duration:params.duration,mode});
   if(error)return {ok:false,error};
+  if(typeof window!=="undefined" && (images.length||videos.length||audios.length)){
+    try{
+      const {videoReferenceUrl}=await import("@/canvas/lib/api/storage-backend");
+      const prepare=(url:string)=>videoReferenceUrl(url,target.protocol);
+      images=await Promise.all(images.map(prepare));
+      videos=await Promise.all(videos.map(prepare));
+      audios=await Promise.all(audios.map(prepare));
+    }catch(e){return {ok:false,error:e instanceof Error?e.message:"参考素材读取失败"}}
+  }
   const result = await callApi<{ taskId: string }>(
     "/api/generate/video",
     {
@@ -196,7 +208,7 @@ export async function startVideo(
       resolution: params.resolution,
       ratio: params.ratio,
       duration: params.duration,
-      images,
+      images,videos,audios,
       mode,
       workflow: target.workflow,
     },

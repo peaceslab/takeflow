@@ -1,4 +1,4 @@
-export type ImageResolution = "1K" | "2K" | "4K";
+export type ImageResolution = "1K" | "1.5K" | "2K" | "3K" | "4K";
 export type ImageRatio =
   | "21:9"
   | "16:9"
@@ -15,6 +15,7 @@ export type ImageModelSpec = {
   name: string;
   resolutions: ImageResolution[];
   qualities: ImageQuality[];
+  maxReferences?: number;
 };
 
 export const IMAGE_RATIOS: ImageRatio[] = [
@@ -34,6 +35,8 @@ function snap16(value: number) {
 
 const LONG_EDGE: Record<ImageResolution, number> = {
   "1K": 1536,
+  "1.5K": 2048,
+  "3K": 3072,
   "2K": 2048,
   "4K": 3840,
 };
@@ -47,7 +50,27 @@ export function sizeFromRatio(resolution: ImageResolution, ratio: ImageRatio) {
   return `${snap16((long * rw) / rh)}x${snap16(long)}`;
 }
 
+const seedreamSizes = {
+  "1K": ["1424x800","800x1424","1152x864","864x1152","1248x832","832x1248","1568x672","1024x1024"],
+  "1.5K": ["2048x1152","1152x2048","1792x1344","1344x1792","1872x1248","1248x1872","2352x1008","1536x1536"],
+  "2K": ["2816x1584","1584x2816","2368x1776","1776x2368","2496x1664","1664x2496","3136x1344","2048x2048"],
+};
+function sizeRow(values: string[]) {
+  return Object.fromEntries(IMAGE_RATIOS.map((ratio,i)=>[ratio,values[i]])) as Record<ImageRatio,string>;
+}
+const extraSizes = {
+  "1.5K":sizeRow(seedreamSizes["1.5K"]),
+  "3K":sizeRow(IMAGE_RATIOS.map(ratio=>sizeFromRatio("3K",ratio))),
+};
+export function fixedSeedreamTier(id:string) {
+  return /seedream[-_.]5[-.]5[-_](1\.5|1|2|3|4)k$/i.exec(id)?.[1]?.concat("K") as ImageResolution|undefined;
+}
+export function isMjImagine(id:string){
+  return /(?:^|\/)mj-imagine$/i.test(id);
+}
+
 export const GEMINI_SIZE_TABLE: Record<ImageResolution, Record<ImageRatio, string>> = {
+  ...extraSizes,
   "1K": {
     "21:9": "1584x672",
     "16:9": "1376x768",
@@ -81,6 +104,7 @@ export const GEMINI_SIZE_TABLE: Record<ImageResolution, Record<ImageRatio, strin
 };
 
 export const SIZE_TABLE: Record<ImageResolution, Record<ImageRatio, string>> = {
+  ...extraSizes,
   "1K": {
     "21:9": "1440x624",
     "16:9": "1792x1024",
@@ -323,6 +347,11 @@ export function specForModel(id: string): ImageModelSpec {
     }
     return { id, name, resolutions: FULL_RES, qualities: [] };
   }
+  if (isMjImagine(id)) return {id,name:id,resolutions:["1K"],qualities:[],maxReferences:0};
+  if (/seedream[-_.]5[-.]5/.test(key)) {
+    const tier=fixedSeedreamTier(id);
+    return {id,name:id,resolutions:tier?[tier]:["1K","1.5K","2K"],qualities:[],maxReferences:10};
+  }
   if (key.includes("seedream")) {
     let resolutions: ImageResolution[] = FULL_RES;
     if (/seedream-4[-.]5/.test(key)) resolutions = ["2K", "4K"];
@@ -485,7 +514,9 @@ export function genericImageAttempts(params: {
   ]);
 }
 
+const seedreamTable = {...SIZE_TABLE,"1K":sizeRow(seedreamSizes["1K"]),"2K":sizeRow(seedreamSizes["2K"])};
 export function sizeTableForModel(model: string) {
+  if (/seedream[-_.]5[-.]5/i.test(model)) return seedreamTable;
   return isGeminiImageModel(model) ? GEMINI_SIZE_TABLE : SIZE_TABLE;
 }
 

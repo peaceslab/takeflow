@@ -149,3 +149,51 @@ test("estimates require an explicit matching unit and use integer micro-units", 
     "预估 0.2 CNY",
   );
 });
+
+test("Token75 snapshot keeps SKU identity, exact invoice units and valid selections", () => {
+  const ids = Object.keys(
+    JSON.parse(readFileSync("apps/web/src/lib/token75-video.json", "utf8")),
+  );
+  const units = { second: 0, request: 0, token: 0 };
+  for (const id of ids) {
+    const spec = resolveVideoSpec({
+      channel: "token75",
+      protocol: "token75-video",
+      id,
+    });
+    assert.equal(spec.id, id);
+    assert.ok(Object.hasOwn(units, spec.billing), id);
+    units[spec.billing]++;
+    if (/novideo/i.test(id))
+      assert.match(
+        videoConstraintError(spec, { videoCount: 1 }),
+        /不支持参考视频/,
+        id,
+      );
+    for (const resolution of spec.resolutions) {
+      for (const duration of rulesFor(spec, resolution).durations)
+        assert.equal(
+          videoConstraintError(spec, { resolution, duration }),
+          undefined,
+          id,
+        );
+    }
+  }
+  assert.deepEqual(units, { second: 75, request: 6, token: 4 });
+});
+test("provider requirements restrict frames and durations without changing the requested model", () => {
+  const i2v = resolveVideoSpec({ channel: "dashscope", id: "wan2.6-i2v" });
+  assert.ok(videoConstraintError(i2v, {}));
+  assert.equal(videoConstraintError(i2v, { imageCount: 1 }), undefined);
+  assert.ok(videoConstraintError(i2v, { imageCount: 2 }));
+  const r2v = resolveVideoSpec({ channel: "dashscope", id: "wan2.6-r2v" });
+  assert.ok(videoConstraintError(r2v, { imageCount: 4, videoCount: 2 }));
+  assert.ok(videoConstraintError(r2v, { imageCount: 1, duration: 11 }));
+  const thirty = resolveVideoSpec({ id: "custom-480p-30s-按次" });
+  assert.deepEqual(thirty.durations, [30]);
+  assert.equal(thirty.billing, "request");
+  assert.deepEqual(
+    resolveVideoSpec({ id: "happywan-1080-fixed-novideo" }).resolutions,
+    ["1080p"],
+  );
+});

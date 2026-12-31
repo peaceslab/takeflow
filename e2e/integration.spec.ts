@@ -12,9 +12,16 @@ test("developer page copies framework-aware instructions and serves an offline k
     page.getByRole("heading", { name: "让 AI 帮你接入 TakeFlow" }),
   ).toBeVisible();
   await page.screenshot({
+    animations: "disabled",
     path: info.outputPath("integration.png"),
     fullPage: true,
   });
+  await page.getByRole("button",{name:"切换至 Next.js"}).click();
+  await expect(page.getByRole("button",{name:"Next.js",exact:true})).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("pre")).toContainText("use client");
+  await page.getByRole("button",{name:"切换至 React"}).click();
+  await page.getByText("快速接入",{exact:true}).first().click();
+  await expect(page).toHaveURL(/#connect$/);
   for (const mode of ["React", "Next.js", "Web Component", "iframe"]) {
     await page.getByRole("button", { name: mode, exact: true }).click();
     await page.getByRole("button", { name: "复制 AI 接入指令" }).click();
@@ -53,6 +60,8 @@ test("developer page copies framework-aware instructions and serves an offline k
   }
   await page.getByRole("button", { name: "本地快速体验" }).click();
   await page.getByLabel("包管理器").selectOption("npm");
+  await page.locator(".dev-shell button").click();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("npm install ./takeflow-react.tgz");
   await page.getByText("预览指令").click();
   await expect(page.getByText(/请在独立路由接入/)).toContainText(
     "npm install ./takeflow-react.tgz",
@@ -80,6 +89,8 @@ test("developer page copies framework-aware instructions and serves an offline k
   ).toBeVisible();
   await standalone.close();
   await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/integration");
+  await page.screenshot({animations:"disabled",path:info.outputPath("phone.png")});
   await page
     .getByRole("button", { name: "Web Component", exact: true })
     .click();

@@ -12,6 +12,7 @@ export type ModelProtocol = "openai-chat" | AudioProtocolId | ImageProtocolId | 
 export type ModelSource = "preset" | "fetched" | "manual";
 
 export type CatalogModel = {
+  fetchedCapability?: ModelCapability;
   videoHistory?: VideoRevision[];
   videoUpdatedAt?: number;
   videoLimits?: VideoLimits;
@@ -95,6 +96,7 @@ function officialPassthroughProtocol(
 }
 
 function guessedProtocol(channelId: string, capability: ModelCapability, id: string, saved?: ModelProtocol) {
+  if (capability==="video" && (channelId==="token75"||channelId==="openrouter"))return defaultProtocol(channelId,capability,id);
   if (saved && protocolsFor(capability).some((item) => item.id === saved)) return saved;
   return defaultProtocol(channelId, capability, id);
 }
@@ -103,6 +105,8 @@ export function defaultProtocol(channelId: string, capability: ModelCapability, 
   // 未分类模型不预设协议，真正提交时按节点用途在 resolveModelTarget 里现算。
   if (capability === "unknown" || capability === "chat") return "openai-chat";
   if (capability === "audio") return AUDIO_PROTOCOLS[channelId] || "openai-speech";
+  if (channelId==="token75" && capability==="video") return "token75-video";
+  if (channelId==="openrouter" && capability==="video") return "openrouter-video";
   const official = CHANNEL_PROTOCOLS[channelId];
   if (official) return official[capability];
   const passthrough = officialPassthroughProtocol(channelId, capability, id);
@@ -137,10 +141,11 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
   if (!id) return null;
   const source: ModelSource = rec.source === "manual" ? "manual" : rec.source === "preset" ? "preset" : "fetched";
   const capabilityPinned = rec.capabilityPinned === true;
+  const fetchedCapability = isCapability(rec.fetchedCapability)?rec.fetchedCapability:undefined;
   const savedCapability = isCapability(rec.capability) ? rec.capability : fallback;
   // 拉取来的模型如果用户没改过用途，按当前规则重猜，避免旧的错误分类一直留着。
   const capability =
-    capabilityPinned || source !== "fetched" ? savedCapability : guessCapability(id);
+    capabilityPinned || source !== "fetched" ? savedCapability : fetchedCapability ?? guessCapability(id);
   const savedProtocol = protocolsFor(capability).some((item) => item.id === rec.protocol)
     ? (rec.protocol as ModelProtocol)
     : undefined;
@@ -152,6 +157,7 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
   return {
     id,
     name: name || id,
+    fetchedCapability,
     videoHistory:historyOf(rec.videoHistory),
     videoUpdatedAt:Number.isFinite(rec.videoUpdatedAt)?rec.videoUpdatedAt:undefined,
     videoLimits: cleanLimits(rec.videoLimits),
@@ -200,12 +206,13 @@ export function mergeFetchedModels(
   fetched: import("./custom-channels").FetchedChannelModel[],
   channelId: string,
 ) {
+  const byId = new Map(fetched.map(item=>[item.id,item]));
   const fetchedIds = new Set(fetched.map((item) => item.id));
   const kept = existing
     .filter((model) => model.source !== "fetched" || model.enabled || fetchedIds.has(model.id))
     .map((model) => {
       if (model.source === "fetched" && !model.capabilityPinned) {
-        const capability = guessCapability(model.id);
+        const capability = capabilityFromModelMeta(byId.get(model.id)?.type) ?? model.fetchedCapability ?? guessCapability(model.id);
         return {
           ...model,
           capability,
@@ -234,11 +241,11 @@ export function mergeFetchedModels(
     });
     added += 1;
   }
-  const byId = new Map(fetched.map(item=>[item.id,item]));
   return { models: kept.map(model=>{
     const info=byId.get(model.id);
     if (!info) return model;
     return {...model,
+      fetchedCapability:capabilityFromModelMeta(info.type) ?? model.fetchedCapability,
       name:model.source==="fetched" && info.name ? info.name : model.name,
       videoCatalog:info.videoCatalog ?? model.videoCatalog};
   }), added };
@@ -469,7 +476,7 @@ function resolveComfyuiTarget(
 }
 
 /** 按渠道改写模型清单（云端内置渠道或自定义渠道都支持）。 */
-function mapChannelModels(
+export function mapChannelModels(
   settings: ChannelSettingsState,
   channelId: string,
   map: (models: CatalogModel[]) => CatalogModel[],

@@ -16,6 +16,9 @@ function videoSize(model: string, resolution: string, ratio: string) {
 function resultUrl(record: Record<string, unknown>) {
   const content = asRecord(record.content);
   return (
+    textOf(asRecord(record.metadata)?.video_url) ||
+    textOf(asRecord(record.output)?.video_url) ||
+    textOf(asRecord(record.result)?.video_url) ||
     textOf(record.video_url) ||
     textOf(record.result_url) ||
     textOf(record.url) ||
@@ -31,6 +34,7 @@ export const openaiVideo: VideoProvider<"openai-video"> = {
 
   async create(auth, request) {
     const { v1 } = splitOpenAIBase(auth.baseUrl);
+    if(request.images.length>1 || request.videos?.length || request.audios?.length)throw new ProviderError("通用 OpenAI 视频协议仅支持单张参考图，请检查模型协议",400);
     const form = new FormData();
     form.set("model", request.model);
     form.set("prompt", request.prompt);
@@ -61,7 +65,7 @@ export const openaiVideo: VideoProvider<"openai-video"> = {
     const base = `${v1}/videos/${encodeURIComponent(taskId)}`;
     const response = await fetch(base, { headers: bearerHeaders(auth.apiKey), cache: "no-store" });
     const data = await response.json().catch(() => null);
-    const record = asRecord(data);
+    const record = asRecord(asRecord(data)?.data) ?? asRecord(data);
     if (!response.ok || !record) throw new ProviderError(errorMessage(data, response.status), response.ok ? 502 : response.status);
 
     const status = normalizeJobStatus(record.status) || "queued";

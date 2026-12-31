@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     videoCount: rawVideos.length,
     audioCount: rawAudios.length,
   };
-  const channel = /^https:\/\/(?:www\.)?token75\.com(?:\/|$)/i.test(
+  const channel = body.protocol==="token75-video" || /^https:\/\/(?:www\.)?token75\.com(?:\/|$)/i.test(
     body.baseUrl ?? "",
   )
     ? "token75"
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
   const mode =
     requestedMode ??
     pickCompatibleVideoCapabilityMode(
-      modesFor(spec, body.resolution as string | undefined),
+      modesFor(spec, body.resolution ?? spec.defaultResolution),
       counts,
     );
   if (!mode) return badRequest("当前参考素材和所选生成模式不匹配");
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       ratio: body.ratio,
       duration: body.duration,
     },
-    { hasImages: images.length > 0, limits: body.videoLimits },
+    { hasImages: images.length > 0, limits: spec.limits },
   );
 
   const requestBody = {

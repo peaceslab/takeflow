@@ -18,6 +18,9 @@
 
 | 接口类型 | 图片 | 视频 | 语音 |
 | --- | --- | --- | --- |
+| Token75 | OpenAI 兼容 | /v1/videos，JSON 多模态参考 | /v1/audio/speech |
+| OpenRouter | — | /api/v1/videos，独立视频目录 | — |
+| fal | queue.fal.run | 队列与端点输入定义 | queue.fal.run |
 | OpenAI 兼容 | /v1/images/generations | /v1/videos | /v1/audio/speech |
 | 媒体中转 | /v1/media/generate | /v1/media/generate | /v1/media/generate |
 | 火山方舟 | /api/v3/images/generations | /api/v3/contents/generations/tasks | — |
@@ -35,3 +38,11 @@
 4. 连接测试成功只代表该接口有响应。遇到超时，先检查渠道任务记录，避免重复计费。
 
 密钥保存在当前浏览器。只向信任的地址发送密钥和素材，避免把密钥写入截图、问题报告或仓库。开发新协议见[开发者指南](adding-a-provider.md)。
+
+### Token75 的 MJ 和 Seedream 生图
+
+按[渠道公开目录](https://www.token75.com/api/pricing)，`mj-imagine` 与 `seedream-5.5-1.5k`、`seedream-5.5-2k`、`seedream-5.5-3k` 默认使用「OpenAI 生图」。如果旧配置锁定了其他协议，在设置中检查对应模型行。
+
+- MJ 当前支持文生图。画面比例转换为 `--ar`，已有比例指令时保留原文。仅当渠道明确要求 `/mj/submit/imagine` 时选择「Midjourney Proxy」，并使用该渠道指定的 API 根地址。
+- Seedream 按模型后缀固定分辨率，最多使用 10 张参考图。1.5K 和 2K 的像素值参照[火山方舟尺寸表](https://docs.volcengine.com/docs/ark/image-generation-tutorial?lang=en)，16:9 分别为 2048×1152 和 2816×1584。3K 是中转渠道档位，按 3072 长边换算，最终输出以渠道为准。
+- 这几个型号创建失败后不会再向聊天接口发起第二次生成。若出现通用错误，请在渠道日志中用请求 ID 和时间查找原始原因，避免重复付费。

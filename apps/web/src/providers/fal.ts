@@ -6,7 +6,7 @@
  */
 import { errorMessage } from "@/lib/upstream";
 import { asList, asRecord, textOf, trimBase } from "./media-utils";
-import { buildModelInput, fallbackInput, resolveInputSchema, type MediaIntent } from "./schema-input";
+import { buildModelInput, fallbackInput, resolveInputSchema, buildFalVideo, type MediaIntent } from "./schema-input";
 import {
   ProviderError,
   type AudioProvider,
@@ -86,6 +86,8 @@ async function submit(auth: ProviderAuth, model: string, input: Record<string, u
 }
 
 async function readStatus(auth: ProviderAuth, ref: FalRef) {
+  const origin=new URL(queueRoot(auth.baseUrl)).origin;
+  if([ref.status,ref.response].some(url=>new URL(url).origin!==origin))throw new ProviderError("fal 返回的任务域名与队列不匹配",400);
   const response = await fetch(ref.status, { headers: authHeaders(auth.apiKey), cache: "no-store" });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new ProviderError(errorMessage(data, response.status), response.status);
@@ -136,21 +138,30 @@ function audioOf(record: Record<string, unknown>) {
 }
 
 /** 读模型自己的输入 schema 组装请求体，拉不到就退回通用字段。 */
-async function buildInput(auth: ProviderAuth, model: string, intent: MediaIntent) {
+export async function falSchema(model:string){
   try {
     const response = await fetch(`${SCHEMA_ENDPOINT}?endpoint_id=${encodeURIComponent(model)}`, {
-      headers: authHeaders(auth.apiKey),
-      cache: "no-store",
+      signal:AbortSignal.timeout(8000),
+      next:{revalidate:3600},
     });
     if (response.ok) {
       const doc = await response.json().catch(() => null);
       const schema = resolveInputSchema(doc);
-      if (schema) return buildModelInput(schema, intent);
+      if (schema) return schema;
     }
   } catch {
     // 退回通用字段
   }
-  return fallbackInput(intent);
+  return null;
+}
+async function buildInput(_auth: ProviderAuth, model: string, intent: MediaIntent) {
+ const schema=await falSchema(model);
+ if(intent.duration){
+   if(!schema)throw new ProviderError("fal 输入规格暂时不可用，未提交视频任务，请稍后重试",503);
+   try{return buildFalVideo(schema,intent)}catch(e){throw new ProviderError(e instanceof Error?e.message:"fal 参数无效",400)}
+ }
+ if(schema)return buildModelInput(schema,intent);
+ return fallbackInput(intent);
 }
 
 export const falImage: ImageProvider<"fal-image"> = {
@@ -192,6 +203,7 @@ export const falVideo: VideoProvider<"fal-video"> = {
       ratio: request.ratio,
       resolution: request.resolution,
       duration: request.duration,
+      videos:request.videos,audios:request.audios,hasSound:request.hasSound,
       mode: request.mode,
     };
     const input = await buildInput(auth, request.model, intent);

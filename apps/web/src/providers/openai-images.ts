@@ -1,4 +1,5 @@
 import {
+  isMjImagine, fixedSeedreamTier,
   genericImageAttempts,
   gptImageAttempts,
   isGeminiImageModel,
@@ -14,6 +15,7 @@ import {
   splitOpenAIBase,
 } from "@/lib/upstream";
 import { asList, asRecord, readMedia, readMediaBlob, textOf } from "./media-utils";
+import { generateCatalogImage,mjProxy } from "./imagine";
 import { ProviderError, type ImageProvider, type ImageRequest } from "./types";
 
 function looksLikePanic(data: unknown) {
@@ -203,6 +205,7 @@ export const openaiImages: ImageProvider<"openai-images"> = {
   capability: "image",
 
   async generate(auth, request) {
+    if (isMjImagine(request.model) || fixedSeedreamTier(request.model)) return generateCatalogImage(auth, request);
     const { origin, v1 } = splitOpenAIBase(auth.baseUrl);
     const size = sizeFromParams({ ...request, channel: "", count: 1 });
     const prompt =
@@ -291,6 +294,7 @@ export const openaiImages: ImageProvider<"openai-images"> = {
   },
 
   async query(auth, taskId) {
+    if(taskId.startsWith("mj:"))return mjProxy.query!(auth,taskId);
     const { origin, v1 } = splitOpenAIBase(auth.baseUrl);
     const response = await fetch(`${v1}/images/generations/${encodeURIComponent(taskId)}`, {
       headers: bearerHeaders(auth.apiKey),

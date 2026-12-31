@@ -1630,6 +1630,7 @@ export function FlowCanvasShell() {
         canEdit={canEditFlow}
         canUndo={canUndo}
         canRedo={canRedo}
+        onAddNode={addNodeAtCenter}
       />
 
       <FlowCanvasShellViewportBlock

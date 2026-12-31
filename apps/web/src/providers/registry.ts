@@ -5,7 +5,10 @@ import { falImage, falVideo, testFal } from "./fal";
 import { geminiImage, geminiVideo, testGemini } from "./gemini";
 import { klingImage, klingVideo, testKling } from "./kling";
 import { mediaImage, mediaVideo } from "./media";
+import { mjProxy } from "./imagine";
 import { openaiImages } from "./openai-images";
+import { routerVideo } from "./openrouter-video";
+import { token75Video } from "./token75-video";
 import { openaiVideo } from "./openai-video";
 import { replicateImage, replicateVideo, testReplicate } from "./replicate";
 import type { ImageProtocolId, VideoProtocolId } from "./protocols";
@@ -13,6 +16,7 @@ import type { ImageProvider, ProviderAuth, VideoProvider } from "./types";
 
 /** protocols.ts 里登记的每个协议都必须在这里有实现，缺一个会编译失败。 */
 const imageProviders: { [Id in ImageProtocolId]: ImageProvider<Id> } = {
+  [mjProxy.id]: mjProxy,
   [openaiImages.id]: openaiImages,
   [mediaImage.id]: mediaImage,
   [arkImage.id]: arkImage,
@@ -25,6 +29,8 @@ const imageProviders: { [Id in ImageProtocolId]: ImageProvider<Id> } = {
 };
 
 const videoProviders: { [Id in VideoProtocolId]: VideoProvider<Id> } = {
+  [routerVideo.id]: routerVideo,
+  [token75Video.id]: token75Video,
   [openaiVideo.id]: openaiVideo,
   [mediaVideo.id]: mediaVideo,
   [arkVideo.id]: arkVideo,

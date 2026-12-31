@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { specForModel, fixedSeedreamTier, clampImageParams, isMjImagine } from "@/lib/image-models";
 import type { ImageQuality, ImageRatio, ImageResolution } from "@/lib/image-models";
 import { acceptImageJob, executeImageGeneration } from "@/lib/generation-jobs";
 import { findImageProvider } from "@/providers/registry";
@@ -51,6 +52,16 @@ export async function POST(request: Request) {
     ),
     workflow: typeof body.workflow === "string" ? body.workflow : undefined,
   };
+  const spec = specForModel(model);
+  if (body.protocol === "mj-proxy" && !isMjImagine(model)) return badRequest("Midjourney Proxy 仅适用于 mj-imagine");
+  if (spec.maxReferences !== undefined && input.references.length > spec.maxReferences) {
+    return badRequest(spec.maxReferences ? model + " 最多支持 " + spec.maxReferences + " 张参考图" : model + " 当前仅支持文字生成，请移除参考图");
+  }
+  if (fixedSeedreamTier(model) || isMjImagine(model)) {
+    const params = clampImageParams({model, resolution: input.resolution, ratio: input.ratio});
+    input.resolution=params.resolution;
+    input.ratio=params.ratio;
+  }
   const jobId = body.jobId?.trim();
   if (jobId) {
     try {

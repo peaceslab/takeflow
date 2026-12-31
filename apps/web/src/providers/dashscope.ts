@@ -143,15 +143,25 @@ function videoTask(
   resolution: string,
   ratio: string,
   images: string[],
+  videos: string[],
   mode?: string,
 ) {
   const usableImages = mode === "text-to-video" ? [] : images;
+  if(videos.length && !/r2v/i.test(model)) throw new ProviderError("当前万相模型不支持参考视频",400);
+  if(/wan2\.6-r2v/i.test(model)){
+    const reference_urls=[...usableImages,...videos];
+    if(!reference_urls.length || reference_urls.length>5 || videos.length>3)throw new ProviderError("万相 2.6 需要 1–5 个参考素材，最多 3 个视频",400);
+    return {path:"/services/aigc/video-generation/video-synthesis",input:{prompt,reference_urls},parameters:{size:t2vSize(resolution,ratio)}};
+  }
+  if(videos.length && !usesMediaInput(model))throw new ProviderError("该万相版本无法提交参考视频",400);
   if (usesMediaInput(model)) {
     const reference = /r2v/i.test(model) || mode === "multi-image-reference";
     const media = usableImages.map((url, index) => ({
       type: reference ? "reference_image" : index === 0 ? "first_frame" : "last_frame",
       url,
     }));
+    for(const url of videos)media.push({type:"reference_video",url});
+    if(!reference && media.length>2)throw new ProviderError("首尾帧最多两张",400);
     return {
       path: "/services/aigc/video-generation/video-synthesis",
       input: { prompt, ...(media.length ? { media: reference ? media : media.slice(0, 2) } : {}) },
@@ -201,12 +211,14 @@ export const dashscopeVideo: VideoProvider<"dashscope-video"> = {
   capability: "video",
 
   async create(auth, request) {
+    if(request.audios?.length)throw new ProviderError("当前万相协议未配置音频参考",400);
     const job = videoTask(
       request.model,
       request.prompt,
       request.resolution.toUpperCase(),
       request.ratio,
       request.images,
+      request.videos??[],
       request.mode,
     );
     const taskId = await submit(auth, job.path, {

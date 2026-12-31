@@ -32,6 +32,7 @@ import { CrescentSpinner } from "./crescent-spinner";
 import { GeneratedImage } from "./generated-image";
 import { ImageDetail } from "./image-detail";
 import { ImageCountPicker, ImageModelGuide, ImageParamsBar } from "./image-params-bar";
+import { videoConstraintError,specForVideoModel,allowedResolutions } from "@/lib/video-models";
 import { VideoModelGuide, VideoParamsBar } from "./video-params-bar";
 import { MarkdownContent } from "./markdown-content";
 import { MessageMeta } from "./message-meta";
@@ -92,7 +93,7 @@ const HomeCanvasView = dynamic(
 const STUDIO_OPTIONS: { id: StudioKind; description: string; soon?: boolean }[] = [
   { id: "agent", description: "对话、技能，按需调用生图和生视频" },
   { id: "image", description: "文生图，或上传参考图生图" },
-  { id: "video", description: "文生视频，或上传参考图生视频" },
+  { id: "video", description: "根据模型能力使用文字、图片、视频和音频" },
 ];
 
 function modeInfo(id: CreateMode) {
@@ -212,6 +213,7 @@ export function Composer() {
     view,
     studio,
     mode,
+    videoParams,
     sendMessage,
     answerInquiry,
     cancelInquiry,
@@ -290,11 +292,25 @@ export function Composer() {
     };
   }, [studio]);
 
+  function videoError(items:MessageAttachment[], submitting=false){
+    if(mode!=="video")return;
+    const spec=specForVideoModel(videoParams.model,videoParams.channel);
+    const counts={
+      imageCount:items.filter(item=>item.kind==="image").length,
+      videoCount:items.filter(item=>item.kind==="video").length,
+      audioCount:items.filter(item=>item.kind==="audio").length,
+    };
+    if(!submitting && allowedResolutions(spec,counts).length)return;
+    return videoConstraintError(spec,{...counts,resolution:videoParams.resolution,duration:videoParams.duration});
+  }
+
   async function addFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
     if (files.length === 0) return;
     const existingIds = new Set(attachments.map((item) => item.id));
     const result = await filesToAttachments(files, mode, attachments);
+    const error=videoError(result.items);
+    if(error){setAttachError(error);return}
     setAttachments(result.items);
     setAttachError(result.error || "");
     if (studio === "agent") {
@@ -317,6 +333,8 @@ export function Composer() {
     }
     const text = studio === "agent" ? editorRef.current?.serialize() ?? draft : draft;
     if (!text.trim() && attachments.length === 0) return;
+    const error=videoError(attachments,true);
+    if(error){setAttachError(error);return}
     sendMessage(text, { attachments });
     setDraft("");
     editorRef.current?.clear();
@@ -544,7 +562,7 @@ export function Composer() {
           ) : null}
           {studio === "image" ? <ImageParamsBar upward={!isHome} showEmptyHint={!isHome} /> : null}
           {studio === "video" ? (
-            <VideoParamsBar upward={!isHome} imageCount={videoImageCount} showEmptyHint={!isHome} />
+            <VideoParamsBar upward={!isHome} imageCount={videoImageCount} videoCount={attachments.filter(item=>item.kind==="video").length} audioCount={attachments.filter(item=>item.kind==="audio").length} showEmptyHint={!isHome} />
           ) : null}
           {studio === "agent" ? (
             <div className="relative">

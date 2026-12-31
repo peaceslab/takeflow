@@ -3,7 +3,7 @@
 import { CanvasBackup } from "./canvas-backup";
 import { StoragePanel } from "./storage-panel";
 
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { CHANNELS, CLOUD_CHANNEL_IDS, isCloudChannel, type Channel } from "@/lib/channels";
 import { formatOllamaSize, type OllamaLocalModel } from "@/lib/ollama";
 import {
@@ -22,6 +22,7 @@ import {
   catalogChannels,
   clearCatalogModels,
   removeCatalogModel,
+  mapChannelModels,
   updateCatalogModel,
   type CatalogModel,
 } from "@/lib/model-catalog";
@@ -31,7 +32,7 @@ import { ChannelMark } from "./channel-logos";
 import { ComfyuiChannelPanel } from "./comfyui-channel-panel";
 import { CustomChannelPanel } from "./custom-channel-panel";
 import { IconExternal, IconLayout, IconPlus, IconRestore, IconTrash } from "./icons";
-import { ModelCatalogEditor } from "./model-catalog-editor";
+import { ModelCatalogEditor, setMatchingEnabled } from "./model-catalog-editor";
 import {
   ApiNotes,
   Button,
@@ -64,6 +65,8 @@ export function SettingsPage() {
   const [tab, setTab] = useState<SettingsTab>("channels");
   const [selectedId, setSelectedId] = useState<string>(CLOUD_CHANNEL_IDS[0]);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const latestSave = useRef(0);
   const [testing, setTesting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const customSelected = selectedId.startsWith("custom:")
@@ -115,12 +118,20 @@ export function SettingsPage() {
 
   function flashSaved() {
     setSaved(true);
-    window.setTimeout(() => setSaved(false), 1600);
+    const revision = latestSave.current;
+    window.setTimeout(() => { if (revision === latestSave.current) setSaved(false); }, 1600);
   }
 
   function commitSettings(next: ChannelSettingsState) {
     setSettings(next);
-    void saveChannelSettings(next).then(ok => { if (ok) flashSaved(); });
+    const revision = ++latestSave.current;
+    setSaving(true);
+    setSaved(false);
+    void saveChannelSettings(next).then((ok) => {
+      if (revision !== latestSave.current) return;
+      setSaving(false);
+      if (ok) flashSaved();
+    });
   }
 
   function select(id: string) {
@@ -334,7 +345,15 @@ export function SettingsPage() {
               <div className="min-w-0">
                 {selectedId === MODELS_ID ? (
                   <AllModelsPanel
+                    saveStatus={saving ? "正在保存…" : saved ? "已保存" : ""}
                     settings={settings}
+                    onSelectModels={(matches, enabled) => {
+                      let next = settings;
+                      for (const [channelId, matched] of matches) {
+                        next = mapChannelModels(next, channelId, (models) => setMatchingEnabled(models, matched, enabled));
+                      }
+                      commitSettings(next);
+                    }}
                     onPatchModel={(channelId, modelId, patch) =>
                       commitSettings(updateCatalogModel(settings, channelId, modelId, patch))
                     }

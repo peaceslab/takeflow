@@ -174,7 +174,14 @@ export function isReferenceSourceUsable(
   if (sourceKind === "unknown") return true;
   if (sourceKind === "none") return false;
   if (sourceKind === "text") return true;
-  if (anchorKind === "image" || anchorKind === "text") return sourceKind === "image";
+  if (anchorKind === "text") {
+    return (
+      sourceKind === "image" ||
+      sourceKind === "video" ||
+      sourceKind === "audio"
+    );
+  }
+  if (anchorKind === "image") return sourceKind === "image";
   if (anchorKind === "audio") return sourceKind === "audio";
   if (sourceKind === "image") return true;
   if (sourceKind === "video") return videoCaps.video;

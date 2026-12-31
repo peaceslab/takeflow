@@ -33,7 +33,7 @@ import {
 } from "@/lib/video-models";
 import type { ApiProviderInfo } from "@canvas/types/api";
 import { loadGenerationTaskRecords, saveGenerationTaskRecord } from "./browser-flow-store";
-import { readableS3Url } from "../api/storage-backend";
+import { readableS3Url,videoReferenceUrl } from "../api/storage-backend";
 import { recordGeneration, storeGeneratedMedia, type GenerationRecord } from "./generation-history";
 
 export type LocalTask = {
@@ -114,7 +114,7 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
       supportedImageAspectRatios: IMAGE_RATIOS.map(label),
       supportedImageModes: [
         { value: "text-to-image", label: "文生图", minImages: 0, maxImages: 0 },
-        { value: "image-to-image", label: "图生图", minImages: 1, maxImages: 14 },
+        ...(spec.maxReferences === 0 ? [] : [{ value: "image-to-image" as const, label: "图生图", minImages: 1, maxImages: spec.maxReferences ?? 14 }]),
       ],
       supportedImageCounts: [1, 2, 3, 4].map((value) => ({ value, label: `${value} 张` })),
       ...(spec.qualities.length
@@ -920,9 +920,10 @@ export async function submitLocalVideo(body: Record<string, unknown>) {
   if(error) throw new Error(error);
   const mode=requestedMode ?? pickCompatibleVideoCapabilityMode(modesFor(spec,body.resolution as string|undefined),counts);
   if(!mode) throw new Error("当前参考素材和所选生成模式不匹配");
-  const images = await Promise.all(rawImages.map(portableUrl));
-  const videos = await Promise.all(rawVideos.map(portableUrl));
-  const audios = await Promise.all(rawAudios.map(portableUrl));
+  const prepare=async (url:string)=>/^https?:/i.test(url) ? videoReferenceUrl(url,target.protocol) : videoReferenceUrl(await portableUrl(url),target.protocol);
+  const images = await Promise.all(rawImages.map(prepare));
+  const videos = await Promise.all(rawVideos.map(prepare));
+  const audios = await Promise.all(rawAudios.map(prepare));
   const params = clampVideoParams(
     {
       model,

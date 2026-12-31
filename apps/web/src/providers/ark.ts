@@ -1,5 +1,5 @@
 import { arkRoot } from "@/lib/ark";
-import { sizeFromRatio } from "@/lib/image-models";
+import { sizeFromRatio, sizeFromParams } from "@/lib/image-models";
 import { manjuError, manjuPayload } from "@/lib/manju";
 import { bearerHeaders, errorMessage, extractImages, normalizeJobStatus } from "@/lib/upstream";
 import { asRecord, textOf } from "./media-utils";
@@ -67,7 +67,7 @@ export const arkImage: ImageProvider<"ark-image"> = {
       body: JSON.stringify({
         model: request.model,
         prompt: request.prompt,
-        size: sizeFromRatio(request.resolution, request.ratio),
+        size: /seedream[-_.]5[-.]5/i.test(request.model) ? sizeFromParams({...request,channel:"ark",count:1}) : sizeFromRatio(request.resolution, request.ratio),
         response_format: "url",
         watermark: false,
         ...(references.length ? { image: references.length === 1 ? references[0] : references } : {}),

@@ -35,7 +35,7 @@ export function attachmentKindFromFile(file: File): AttachmentKind | null {
 }
 
 export function allowedAttachmentKinds(mode: CreateMode): AttachmentKind[] {
-  if (mode === "image" || mode === "video") return ["image"];
+  if (mode === "image") return ["image"];
   if (mode === "music" || mode === "audio") return ["audio"];
   if (mode === "agent") return ["image", "video", "audio", "document"];
   return ["image", "video", "audio"];
@@ -55,7 +55,7 @@ export function attachmentAccept(mode: CreateMode) {
 
 export function attachmentLimit(mode: CreateMode) {
   if (mode === "image") return 4;
-  if (mode === "video") return 4;
+  if (mode === "video") return 60;
   return 6;
 }
 

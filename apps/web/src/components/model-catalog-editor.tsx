@@ -4,7 +4,7 @@ import { VideoPolicyManager } from "./video-policy-manager";
 import { reviseVideo } from "@/lib/video-policy";
 import { cleanLimits, type VideoLimits } from "@/lib/video-limits";
 import { VideoLimitsEditor } from "./video-limits-editor";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   MODEL_CAPABILITIES,
   mergeFetchedModels,
@@ -68,6 +68,22 @@ export function ModelCatalogEditor({
   const [manualId, setManualId] = useState("");
   const [manualName, setManualName] = useState("");
 
+  // Only inspect enabled fal endpoints, never issue requests for the entire market.
+  const inspected=useRef(new Set<string>());
+  useEffect(()=>{
+    if(channelId!=="fal")return;
+    const next=models.find(model=>model.enabled && model.capability==="video" && !inspected.current.has(model.id));
+    if(!next)return;
+    const abort=new AbortController();
+    fetch("/api/fal/models",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({videoId:next.id}),signal:abort.signal})
+     .then(r=>r.ok?r.json():null).catch(()=>null).then(data=>{
+       if(abort.signal.aborted)return;
+       inspected.current.add(next.id);
+       if(!data?.limits)setFeedback({ok:false,text:next.id+" 规格同步失败，提交时会再次校验"});
+       onChange(models.map(model=>model===next && data?.limits?reviseVideo(model,undefined,data.limits):model));
+     });
+    return ()=>abort.abort();
+  },[channelId,models,onChange]);
   const counts = useMemo(() => {
     const result: Record<"all" | ModelCapability, number> = {
       all: models.length,
@@ -99,6 +115,7 @@ export function ModelCatalogEditor({
       const result = (await response.json()) as {
         ok: boolean;
         error?: string;
+        note?:string;
         models?: import("@/lib/custom-channels").FetchedChannelModel[];
       };
       if (!result.ok) {
@@ -107,7 +124,7 @@ export function ModelCatalogEditor({
       }
       const fetched = result.models || [];
       const merged = mergeFetchedModels(models, fetched, channelId);
-      let sync = "";
+      let sync = result.note??"";
       if (channelId === "token75") {
         const catalog: Record<string, VideoLimits> | null = await fetch("/api/token75/video-limits")
           .then(r=>r.ok ? r.json() : null).catch(()=>null);
@@ -116,6 +133,8 @@ export function ModelCatalogEditor({
           for (const model of merged.models) {
             if (!Object.hasOwn(catalog,model.id)) continue;
             model.videoCatalog=cleanLimits(catalog[model.id]);
+            model.fetchedCapability="video";
+            if(!model.capabilityPinned && model.source==="fetched"){ model.capability="video"; if(!model.protocolPinned) model.protocol="token75-video"; }
             matched++;
           }
           sync = ` 已同步 ${matched} 个视频模型的规格。`;
@@ -202,6 +221,12 @@ export function ModelCatalogEditor({
             />
           ))}
         </div>
+        <ModelSelection
+          total={groups.matched.length}
+          enabled={groups.enabled.length}
+          busy={fetching}
+          onSelect={(enabled) => onChange(setMatchingEnabled(models, groups.matched, enabled))}
+        />
         <div className="relative w-56">
           <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
           <input
@@ -269,10 +294,38 @@ export function ModelCatalogEditor({
           </div>
         )}
         {groups.disabledTotal > groups.disabled.length ? (
-          <p className="px-3 pb-1 pt-2 text-[11px] text-zinc-600">未启用的模型只显示前 80 个，可以用搜索或分类找到其余模型。</p>
+          <p className="px-3 pb-1 pt-2 text-[11px] text-zinc-600">未启用的模型只显示前 {groups.limit} 个，可以用搜索或分类找到其余模型。</p>
         ) : null}
       </div>
     </Section>
+  );
+}
+
+export function setMatchingEnabled(models: CatalogModel[], matched: CatalogModel[], enabled: boolean) {
+  const ids = new Set(matched.map((model) => model.id));
+  return models.map((model) =>
+    ids.has(model.id) && model.enabled !== enabled ? { ...model, enabled } : model,
+  );
+}
+
+export function ModelSelection({
+  total, enabled, onSelect, busy = false,
+}: {
+  total: number;
+  enabled: number;
+  onSelect: (enabled: boolean) => void;
+  busy?: boolean;
+}) {
+  const all = total > 0 && enabled === total;
+  return (
+    <div className="flex items-center gap-2">
+      <Button disabled={busy || !total} onClick={() => onSelect(!all)}>
+        {all ? "取消全选" : "一键全选"}
+      </Button>
+      <span aria-live="polite" className="text-xs text-zinc-400">
+        匹配范围已启用 {enabled}/{total}
+      </span>
+    </div>
   );
 }
 
@@ -297,7 +350,7 @@ export function ModelRow({
   model: CatalogModel;
   channelId?: string;
   onLimits?: (next:VideoLimits,catalog?:VideoLimits)=>void;
-  /** 不传时不显示启用开关，用于跨渠道总览。 */
+  /** 不传时不显示启用开关。 */
   onToggle?: () => void;
   onCapability: (capability: ModelCapability) => void;
   onProtocol: (protocol: ModelProtocol) => void;
@@ -402,5 +455,5 @@ function groupModels(models: CatalogModel[], capability: "all" | ModelCapability
   const enabled = matched.filter((model) => model.enabled);
   const disabledAll = matched.filter((model) => !model.enabled);
   const limit = needle || capability !== "all" ? 200 : 80;
-  return { enabled, disabled: disabledAll.slice(0, limit), disabledTotal: disabledAll.length };
+  return { matched, enabled, disabled: disabledAll.slice(0, limit), disabledTotal: disabledAll.length, limit };
 }

@@ -605,9 +605,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           patchMessage(conversationId, assistantId, { content: resolved.error, jobStatus: "failed" });
           return;
         }
-        if (attachments.some((item) => item.kind !== "image")) {
+        if (attachments.some((item) => item.kind === "document")) {
           patchMessage(conversationId, assistantId, {
-            content: "这一版先支持文字和参考图。视频、音频参考还没有接。",
+            content: "视频生成不支持文档附件。",
             jobStatus: "failed",
           });
           return;
@@ -615,7 +615,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
         void (async () => {
           const images = videoImageSources(attachments);
-          const started = await startVideo(resolved.target, text, currentVideo, images);
+          const started = await startVideo(resolved.target, text, currentVideo, images,undefined,undefined,attachments);
           if (!started.ok || !started.taskId) {
             patchMessage(conversationId, assistantId, {
               content: started.error || "提交视频任务失败",

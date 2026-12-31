@@ -12,7 +12,7 @@ import {
 } from "@/lib/model-catalog";
 import type { ChannelSettingsState } from "@/lib/settings-store";
 import { IconCheck, IconChevron, IconSearch, IconTrash } from "./icons";
-import { GroupLabel, ModelRow } from "./model-catalog-editor";
+import { GroupLabel, ModelRow, ModelSelection } from "./model-catalog-editor";
 import { Button, Section } from "./settings-ui";
 
 const GROUP_LIMIT = 30;
@@ -23,10 +23,14 @@ type FilterOption = { id: string; label: string; count?: number };
 export function AllModelsPanel({
   settings,
   onPatchModel,
+  onSelectModels,
+  saveStatus,
   onRemoveModel,
   onClearModels,
 }: {
   settings: ChannelSettingsState;
+  saveStatus: string;
+  onSelectModels: (matches: Map<string, CatalogModel[]>, enabled: boolean) => void;
   onPatchModel: (channelId: string, modelId: string, patch: (model: CatalogModel) => CatalogModel) => void;
   onRemoveModel: (channelId: string, modelId: string) => void;
   onClearModels: () => void;
@@ -109,12 +113,13 @@ export function AllModelsPanel({
         const enabled = matched.filter((model) => model.enabled);
         const disabled = matched.filter((model) => !model.enabled);
         const limit = needle || capabilityActive ? 200 : GROUP_LIMIT;
-        return { channel, enabled, disabled: disabled.slice(0, limit), disabledTotal: disabled.length };
+        return { channel, matched, enabled, disabled: disabled.slice(0, limit), disabledTotal: disabled.length };
       })
       .filter((group) => group.enabled.length > 0 || group.disabled.length > 0);
   }, [visibleChannels, capabilityActive, capabilityFilter, needle]);
 
-  const total = groups.reduce((sum, group) => sum + group.enabled.length + group.disabled.length, 0);
+  const total = groups.reduce((sum, group) => sum + group.matched.length, 0);
+  const selected = groups.reduce((sum, group) => sum + group.enabled.length, 0);
 
   function clearAll() {
     if (
@@ -160,6 +165,14 @@ export function AllModelsPanel({
             onChange={setCapabilityFilter}
           />
         </div>
+        <span role="status" className="text-xs text-zinc-400">{saveStatus}</span>
+        <ModelSelection
+          total={total}
+          enabled={selected}
+          onSelect={(enabled) =>
+            onSelectModels(new Map(groups.map(({ channel, matched }) => [channel.id, matched])), enabled)
+          }
+        />
         <Button variant="danger" disabled={removableTotal === 0} onClick={clearAll}>
           <IconTrash className="size-3.5" />
           一键删除所有
@@ -184,6 +197,7 @@ export function AllModelsPanel({
                 <ModelRow
                   key={model.id}
                   model={model}
+                  onToggle={() => onPatchModel(channel.id, model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                   onCapability={(next) =>
                     onPatchModel(channel.id, model.id, (item) => setModelCapability(item, next, channel.id))
                   }
@@ -201,6 +215,7 @@ export function AllModelsPanel({
                 <ModelRow
                   key={model.id}
                   model={model}
+                  onToggle={() => onPatchModel(channel.id, model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                   onCapability={(next) =>
                     onPatchModel(channel.id, model.id, (item) => setModelCapability(item, next, channel.id))
                   }

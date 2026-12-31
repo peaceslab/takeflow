@@ -149,3 +149,22 @@ export async function readPrivateObject(url: string, range?: string | null) {
   if (!response.ok) throw new Error("私有素材读取失败");
   return response;
 }
+
+// A URL-only provider cannot dereference an IndexedDB, blob or data URL.
+export async function videoReferenceUrl(url:string,protocol:string){
+ const remote=/^https?:\/\//i.test(url) && !url.startsWith(window.location.origin+"/");
+ if(remote)return new URL(url).search ? url : await readableS3Url(url)??url;
+ const needsUrl=protocol==="token75-video" || protocol==="dashscope-video" || (protocol==="openrouter-video" && !url.startsWith("data:image/"));
+ if(!needsUrl)return url;
+ const settings=await currentStorage();
+ if(!buildS3Config(settings))throw Error("此渠道要求可访问的素材链接，请在设置中配置对象存储或使用公网素材。未提交任务。");
+ if(!/^(?:data:|blob:|\/(?!\/))/.test(url)&&!url.startsWith(window.location.origin+"/"))throw Error("无法读取参考素材");
+ const response=await fetch(url);
+ if(!response.ok)throw Error("读取参考素材失败");
+ const blob=await response.blob();
+ const extension=blob.type.split("/")[1]?.replace(/[^a-z0-9]/gi,"")||"bin";
+ const stored=await storeBlobToS3("reference."+extension,blob.type,blob,settings);
+ const signed=stored && await readableS3Url(stored,settings);
+ if(!signed)throw Error("参考素材上传失败，未提交任务");
+ return signed;
+}

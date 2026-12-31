@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { errorMessage } from "@/lib/upstream";
 
-type Body = { apiKey?: string };
+import { falSchema } from "@/providers/fal";
+import { falVideoLimits } from "@/providers/schema-input";
+import { cleanLimits } from "@/lib/video-limits";
+type Body = { apiKey?: string; videoId?: string };
 
 /** fal 的模型目录在这一台独立主机上，和队列接口不是同一个域名。 */
 const MODELS_ENDPOINT = "https://api.fal.ai/v1/models";
@@ -16,6 +19,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 /** 拉取 fal 模型目录：id 取 endpoint_id，用途取 metadata.category。 */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Body;
+  if(typeof body.videoId==="string" && body.videoId.length<256){
+    const schema=await falSchema(body.videoId);
+    return schema?NextResponse.json({ok:true,limits:cleanLimits(falVideoLimits(schema))}):NextResponse.json({ok:false},{status:503});
+  }
   const apiKey = body.apiKey?.trim();
   if (!apiKey) return NextResponse.json({ ok: false, error: "缺少 API Key" }, { status: 400 });
 

@@ -230,7 +230,12 @@ export function MentionChip({ node }: NodeViewProps) {
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className="inline-flex items-center gap-1 bg-primary/10 text-primary rounded px-1.5 text-xs mx-0.5 cursor-default select-none"
-        style={{ verticalAlign: "middle", lineHeight: "20px" }}
+        style={{
+          verticalAlign: "middle",
+          position: "relative",
+          top: "-2px",
+          lineHeight: "20px",
+        }}
       >
         {type === "image" && url && (
           <img

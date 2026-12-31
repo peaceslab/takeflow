@@ -46,7 +46,11 @@ export function resolveVideoSpec(context: VideoContext) {
   const id = context.id.trim() || VIDEO_MODELS[0].id;
   const base =
     VIDEO_MODELS.find((item) => item.id === id) ?? genericVideoSpec(id);
-  const profile = videoCapabilities(id, context.protocol);
+  const profile = videoCapabilities(
+    id,
+    context.protocol ??
+      (context.channel === "dashscope" ? "dashscope-video" : undefined),
+  );
   const limits: VideoLimits = {
     resolutions: base.resolutions,
     durations: base.durations,
@@ -55,6 +59,20 @@ export function resolveVideoSpec(context: VideoContext) {
     maxAudios: Math.max(0, ...profile.modes.map((mode) => mode.maxAudios ?? 0)),
     sound: profile.supportsSoundToggle,
   };
+  const dash =
+    context.protocol === "dashscope-video" || context.channel === "dashscope";
+  if (dash) {
+    if (/t2v/i.test(id)) limits.maxImages = 0;
+    if (/i2v/i.test(id))
+      limits.maxImages = /wan2\.[7-9]|wan[3-9]/i.test(id) ? 2 : 1;
+    if (/kf2v/i.test(id)) limits.maxImages = 2;
+    limits.maxVideos = /r2v/i.test(id) ? 3 : 0;
+    limits.maxAudios = 0;
+    if (/wan2\.6-r2v/i.test(id)) {
+      limits.maxImages = 5;
+      limits.durations = Array.from({ length: 9 }, (_, i) => i + 2);
+    }
+  }
   const sources: Record<string, SpecSource> = {};
   for (const key of Object.keys(limits)) sources[key] = "family";
   function merge(input: unknown, source: SpecSource) {
@@ -73,10 +91,41 @@ export function resolveVideoSpec(context: VideoContext) {
   }
   merge(inferLimits(id), "title");
   merge(inferLimits(context.title ?? ""), "title");
-  if (context.channel === "token75" && Object.hasOwn(token75, id))
-    merge(token75[id], "snapshot");
+  if (context.channel === "token75" || context.protocol === "token75-video") {
+    const key = Object.hasOwn(token75, id)
+      ? id
+      : Object.keys(token75).find((k) => k.toLowerCase() === id.toLowerCase());
+    if (key) merge(token75[key], "snapshot");
+  }
   merge(context.catalog, "catalog");
   merge(context.overrides, "manual");
+  // Explicit negative SKU suffixes remain hard limits even with stale catalog or client settings.
+  const denied = inferLimits(id);
+  if (context.channel === "token75" || context.protocol === "token75-video") {
+    if (
+      denied.resolutions?.length === 1 &&
+      (limits.resolutions?.length !== 1 ||
+        limits.resolutions[0] !== denied.resolutions[0])
+    ) {
+      limits.resolutions = denied.resolutions;
+      sources.resolutions = "title";
+    }
+    if (denied.durations?.length === 1) {
+      limits.durations = denied.durations;
+      sources.durations = "title";
+      for (const rule of Object.values(limits.byResolution ?? {}))
+        rule.durations = denied.durations;
+    }
+  }
+  for (const key of ["maxImages", "maxVideos", "maxAudios"] as const) {
+    if (denied[key] !== 0) continue;
+    if (limits[key] !== 0) sources[key] = "title";
+    limits[key] = 0;
+    for (const [size, rule] of Object.entries(limits.byResolution ?? {})) {
+      rule[key] = 0;
+      sources[size + "." + key] = "title";
+    }
+  }
   const resolutions = limits.resolutions!.map(
     (value) =>
       base.resolutions.find(
@@ -141,7 +190,17 @@ export function modesFor(
 ): VideoCapabilityMode[] {
   const rule = rulesFor(spec, resolution);
   const modes: VideoCapabilityMode[] = [];
+  const dash = spec.profile.protocol === "dashscope-video";
+  const needsFrame = dash && /(?:i2v|kf2v)/i.test(spec.id);
+  const needsReference = dash && /r2v/i.test(spec.id);
   for (const original of spec.profile.modes) {
+    if (needsFrame && original.value !== "image-to-video") continue;
+    if (
+      needsReference &&
+      (original.value === "text-to-video" ||
+        original.value === "image-to-video")
+    )
+      continue;
     if (original.value === "text-to-video") {
       modes.push(original);
       continue;
@@ -150,6 +209,7 @@ export function modesFor(
     if (mode.value === "video-to-video" && !rule.maxVideos) continue;
     if (mode.value === "image-to-video") {
       if (!rule.maxImages) continue;
+      if (dash && /kf2v/i.test(spec.id)) mode.minImages = 2;
       mode.maxImages = Math.min(2, rule.maxImages);
       if (rule.maxImages === 1) {
         mode.supportsFirstLastFrame = false;
@@ -235,6 +295,13 @@ export function videoConstraintError(
     videoCount: input.videoCount ?? 0,
     audioCount: input.audioCount ?? 0,
   };
+  if (
+    spec.profile.protocol === "dashscope-video" &&
+    /wan2\.6-r2v/i.test(spec.id) &&
+    (counts.imageCount + counts.videoCount < 1 ||
+      counts.imageCount + counts.videoCount > 5)
+  )
+    return "万相 2.6 参考生成需要 1–5 个参考素材";
   for (const [n, max, label] of [
     [counts.imageCount, rule.maxImages, "图片"],
     [counts.videoCount, rule.maxVideos, "视频"],

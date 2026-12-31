@@ -116,7 +116,7 @@ const targetSchema = z
 const imageParamsSchema = z.object({
   channel: z.string(),
   model: z.string(),
-  resolution: z.enum(["1K", "2K", "4K"]),
+  resolution: z.enum(["1K", "1.5K", "2K", "3K", "4K"]),
   ratio: z.enum(["21:9", "16:9", "3:2", "4:3", "1:1", "3:4", "2:3", "9:16"]),
   quality: z.enum(["low", "medium", "high"]),
   count: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
@@ -217,6 +217,7 @@ export async function runTakeFlowAgent(
   const images: string[] = [];
   const videos: string[] = [];
   const refs = latestImageAttachments(context.messages);
+  const videoRefs=[...context.messages].reverse().find(turn=>turn.role==="user" && turn.attachments?.some(file=>file.kind!=="document"))?.attachments??[];
   const hasReferenceImages = refs.some((item) => item.kind === "image");
   const limits = input.videoTarget?.videoLimits;
   const videoParams = clampVideoParams(input.videoParams || DEFAULT_VIDEO_PARAMS, {
@@ -488,7 +489,7 @@ export async function runTakeFlowAgent(
             },
             { hasImages: hasReferenceImages, limits:target.videoLimits },
           );
-          const started = await startVideo(target, prompt, params, videoImageSources(refs), context.origin, input.abortSignal);
+          const started = await startVideo(target, prompt, params, videoImageSources(videoRefs), context.origin, input.abortSignal,videoRefs);
           if (!started.ok || !started.taskId) {
             return { ok: false, error: started.error || "提交视频任务失败" };
           }

@@ -1,3 +1,4 @@
+import { isMjImagine, fixedSeedreamTier } from "./image-models";
 import type { ImageQuality, ImageRatio, ImageResolution } from "@/lib/image-models";
 import { splitOpenAIBase } from "@/lib/custom-channels";
 import { digest, reserveJob, JOB_TTL, loadGenerationJob, persistGenerationJob } from "@/lib/generation-job-store";
@@ -124,7 +125,8 @@ async function generateImageOnce(protocol: string, input: ImageJobInput) {
 
 /** 主协议报「协议不对」时，按同族备选依次改试；别的错误直接抛出。返回真正用上的协议。 */
 export async function executeImageGeneration(input: ImageJobInput) {
-  const attempts = protocolAttempts(input.protocol);
+  const attempts = isMjImagine(input.model) || fixedSeedreamTier(input.model)
+    ? [input.protocol] : protocolAttempts(input.protocol);
   for (let index = 0; index < attempts.length; index += 1) {
     const protocol = attempts[index];
     try {

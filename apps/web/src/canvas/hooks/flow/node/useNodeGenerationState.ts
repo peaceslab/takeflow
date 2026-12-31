@@ -58,8 +58,10 @@ export type NodeGenerationState =
   | (CommonResult<{
       images: string[];
       videos: string[];
+      audios: string[];
       imageNodeIds: string[];
       videoNodeIds: string[];
+      audioNodeIds: string[];
     }> & {
       kind: "text";
     });
@@ -190,8 +192,12 @@ export function useNodeGenerationState(params: UseNodeGenerationStateParams): No
       processPredecessorData(completedInputs, {
       collectImages: true,
       // 图片 / 视频 / 音频统一用「模式没有明确说不支持就收」：能力未知时不拦，提交前再校验。
-      collectVideos: params.kind === "video" && params.supportsVideoReference !== false,
-      collectAudios: params.kind === "video" && params.supportsAudioReference !== false,
+      collectVideos:
+        (params.kind === "video" && params.supportsVideoReference !== false) ||
+        params.kind === "text",
+      collectAudios:
+        (params.kind === "video" && params.supportsAudioReference !== false) ||
+        params.kind === "text",
       getNodes: params.getNodes,
       imageOrder: normalizeSavedOrder("data" in params ? params.data?.predecessorImageOrder : undefined),
       videoOrder: normalizeSavedOrder("data" in params ? params.data?.predecessorVideoOrder : undefined),
@@ -300,11 +306,13 @@ export function useNodeGenerationState(params: UseNodeGenerationStateParams): No
       };
     }
 
-    // text：本地 prompt、前置文本，或已完成的前置图片（看图生成 / 图片反推）
+    // text：本地 prompt、前置文本，或已完成的前置媒体（看图生成 / 视频音频参考）
     const canGenerate = canGenerateTextNode({
       prompt: params.prompt,
       hasCompletedTextPredecessor: hasCompletedText(completedInputs),
       hasCompletedImage: images.length > 0,
+      hasCompletedVideo: videos.length > 0,
+      hasCompletedAudio: audios.length > 0,
     });
     return {
       kind: "text",

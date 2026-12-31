@@ -30,7 +30,7 @@ test("independent tabs preserve both projects and saved nodes", async ({ page, c
   await expect(page.getByText("返回画布列表", {exact:true})).toBeVisible();
   await page.keyboard.press("Escape");
   await page.mouse.dblclick(420, 260);
-  await page.getByText("文本", { exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button",{name:/^文本/}).click();
   await expect(nodes(page)).toHaveCount(1);
   await page.mouse.click(1100, 750);
   await page.keyboard.press("Control+z");
@@ -76,7 +76,7 @@ async function uploadLogo(page: Page) {
   await library(page);
   await create(page);
   await page.mouse.dblclick(280, 240);
-  await page.getByText("上传", { exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button",{name:/^上传/}).click();
   const reference = await page.request.get("/api/brand/reference");
   expect(reference.headers()["content-type"]).toContain("image/png");
   await page.locator("input[type=file]").last().setInputFiles({

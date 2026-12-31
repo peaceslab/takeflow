@@ -17,11 +17,15 @@ export function canGenerateTextNode(options: {
   prompt: string;
   hasCompletedTextPredecessor: boolean;
   hasCompletedImage: boolean;
+  hasCompletedVideo?: boolean;
+  hasCompletedAudio?: boolean;
 }): boolean {
   return !!(
     options.prompt.trim() ||
     options.hasCompletedTextPredecessor ||
-    options.hasCompletedImage
+    options.hasCompletedImage ||
+    options.hasCompletedVideo ||
+    options.hasCompletedAudio
   );
 }
 

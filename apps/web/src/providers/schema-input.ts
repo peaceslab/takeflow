@@ -7,6 +7,9 @@
 export type JsonSchema = {
   type?: string | string[];
   enum?: unknown[];
+  maxItems?: number;
+  minimum?: number;
+  maximum?: number;
   default?: unknown;
   $ref?: string;
   anyOf?: JsonSchema[];
@@ -35,10 +38,12 @@ const SINGLE_IMAGE_FIELDS = [
   "init_image",
   "start_image",
   "first_frame_url",
+  "start_image_url",
+  "first_frame_image_url",
   "reference_image",
 ];
-const MULTI_IMAGE_FIELDS = ["image_urls", "images", "input_images", "reference_images"];
-const TAIL_IMAGE_FIELDS = ["tail_image_url", "last_image_url", "end_image_url"];
+const MULTI_IMAGE_FIELDS = ["image_urls", "images", "input_images", "reference_images", "reference_image_urls"];
+const TAIL_IMAGE_FIELDS = ["tail_image_url", "last_image_url", "end_image_url","last_frame_url","last_frame_image_url"];
 
 /** fal 的 image_size 预设值，和它的枚举一致。 */
 const SIZE_PRESETS: Record<string, string> = {
@@ -75,6 +80,7 @@ function flattenProperty(doc: OpenApiDoc, schema: JsonSchema): JsonSchema {
   if (resolved.properties) return resolved;
   for (const item of [...(resolved.anyOf || []), ...(resolved.oneOf || [])]) {
     const branch = deref(doc, item);
+    if (branch?.enum || (branch?.type && branch.type!=="null")) return {...resolved,...branch};
     if (branch?.properties) return { ...resolved, properties: branch.properties, required: branch.required };
   }
   return resolved;
@@ -120,6 +126,9 @@ export type MediaIntent = {
   prompt: string;
   /** http(s) 地址或 data URL。 */
   references: string[];
+  videos?: string[];
+  audios?: string[];
+  hasSound?:boolean;
   ratio: string;
   resolution: string;
   /** 视频时长（秒）。 */
@@ -243,4 +252,63 @@ export function buildModelInput(schema: InputSchema, intent: MediaIntent): Recor
   applySize(out, schema.properties, intent);
   applyDuration(out, schema.properties, intent);
   return out;
+}
+
+const videoFields=["video_urls","reference_video_urls","videos","video_url","reference_video_url"];
+const audioFields=["audio_urls","reference_audio_urls","audios","audio_url","reference_audio_url"];
+function mediaField(props:InputSchema["properties"],names:string[]){
+ const key=names.find(name=>props[name]);
+ if(!key)return;
+ const multi=props[key].type==="array" || key.endsWith("s");
+ return {key,multi,max:multi?props[key].maxItems??undefined:1};
+}
+export function falVideoLimits(schema:InputSchema){
+ const props=schema.properties;
+ const images=mediaField(props,MULTI_IMAGE_FIELDS);
+ const video=mediaField(props,videoFields),audio=mediaField(props,audioFields);
+ const frames=Number(!!mediaField(props,SINGLE_IMAGE_FIELDS))+Number(!!mediaField(props,TAIL_IMAGE_FIELDS));
+ return {
+   maxImages:images?images.max:frames,
+   maxVideos:video?video.max:0,
+   maxAudios:audio?audio.max??1:0,
+   sound:!!props.generate_audio,
+   resolutions:props.resolution?.enum,
+   durations:props.duration?.enum?.map(item=>Number(String(item).replace(/s$/i,""))),
+ };
+}
+
+export function buildFalVideo(schema:InputSchema,intent:MediaIntent){
+ const props=schema.properties;
+ const out=buildModelInput(schema,{...intent,references:[]});
+ for(const [key,value] of [["duration",intent.duration],["resolution",intent.resolution],["aspect_ratio",intent.ratio]] as const){
+  const field=props[key];
+  if(!field||!value)continue;
+  if(field.enum?.length){
+    const exact=field.enum.find(v=>key==="duration"? Number(String(v).replace(/s$/i,""))===value:String(v).toLowerCase()===String(value).toLowerCase());
+    if(exact===undefined)throw Error("fal "+key+" 仅支持 "+field.enum.join(" / "));
+    out[key]=exact;
+  }else{
+    if(typeof value==="number" && (value<(field.minimum??0)||value>(field.maximum??Infinity)))throw Error("fal 时长超出模型范围");
+    out[key]=field.type==="string"?String(value):value;
+  }
+ }
+ if(props.generate_audio && intent.hasSound!=null)out.generate_audio=intent.hasSound;
+ function put(items:string[],names:string[],label:string){
+  if(!items.length)return;
+  const field=mediaField(props,names);
+  if(!field||items.length>(field.max??Infinity))throw Error("fal 模型不支持当前数量的"+label);
+  out[field.key]=field.multi?items:items[0];
+ }
+ const images=intent.references;
+ if(images.length){
+  if(mediaField(props,MULTI_IMAGE_FIELDS) && (intent.mode!=="image-to-video"||!mediaField(props,SINGLE_IMAGE_FIELDS)))put(images,MULTI_IMAGE_FIELDS,"参考图");
+  else{
+   put(images.slice(0,1),SINGLE_IMAGE_FIELDS,"首帧");
+   put(images.slice(1),TAIL_IMAGE_FIELDS,"尾帧");
+  }
+ }
+ put(intent.videos??[],videoFields,"参考视频");
+ put(intent.audios??[],audioFields,"参考音频");
+ for(const key of schema.required)if(out[key]==null && props[key]?.default===undefined)throw Error("fal 缺少必填字段 "+key);
+ return out;
 }

@@ -18,13 +18,13 @@
   --popover: #262626;
   --popover-foreground: #ccc;
   
-  /* ============ 主色系统（项目主题色 #38C9E8） ============ */
-  --primary: #38C9E8;
+  /* ============ 主色系统（项目主题色 #c4d6f4） ============ */
+  --primary: #c4d6f4;
   --primary-foreground: #000000;
-  --tap-primary-1: #38C9E8;
-  --tap-primary-2: #9EEAF6;
+  --tap-primary-1: #c4d6f4;
+  --tap-primary-2: #e2ecfa;
   --tap-primary-3: #1a1a2e;
-  --tap-primary-gradient: radial-gradient(circle, #9EEAF6 0%, #38C9E8 100%);
+  --tap-primary-gradient: radial-gradient(circle, #e2ecfa 0%, #c4d6f4 100%);
   
   /* ============ 次要色系统（深色模式） ============ */
   --secondary: #222;
@@ -46,14 +46,14 @@
   /* ============ 边框系统（深色模式） ============ */
   --border: #ffffff1a;
   --primary-border: #ffffff33;
-  --primary-selected-border: #38C9E8;
+  --primary-selected-border: #c4d6f4;
   
   /* ============ 输入框（深色模式） ============ */
   --input: #ffffff26;
   --tap-input-background: #3f3f46;
   
   /* ============ 焦点环（深色模式） ============ */
-  --ring: #38C9E8;
+  --ring: #c4d6f4;
   
   /* ============ 字体颜色层级（深色模式） ============ */
   --light-font-color: #a1a1aa;
@@ -97,12 +97,12 @@
   /* ============ 侧边栏系统（深色模式） ============ */
   --sidebar: #1c1c1c;
   --sidebar-foreground: #cfcece;
-  --sidebar-primary: #38C9E8;
+  --sidebar-primary: #c4d6f4;
   --sidebar-primary-foreground: #000000;
   --sidebar-accent: #262626;
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: #ffffff1a;
-  --sidebar-ring: #38C9E8;
+  --sidebar-ring: #c4d6f4;
   
   /* ============ 字体系统 ============ */
   --font-sans: var(--font-app);
@@ -456,11 +456,11 @@
 
 
 .bg-gradient-primary {
-  background: linear-gradient(135deg, #9EEAF6 0%, #38C9E8 100%);
+  background: linear-gradient(135deg, #e2ecfa 0%, #c4d6f4 100%);
 }
 
 .bg-gradient-brand {
-  background: linear-gradient(135deg, #9EEAF6 0%, #38C9E8 100%);
+  background: linear-gradient(135deg, #e2ecfa 0%, #c4d6f4 100%);
 }
 
 .bg-gradient-secondary {
@@ -468,11 +468,11 @@
 }
 
 .btn-gradient {
-  background: linear-gradient(10deg, #38C9E8 0%, #87DDEE 50%, #4D62E5 100%);
+  background: linear-gradient(10deg, #c4d6f4 0%, #d8e5f8 50%, #4D62E5 100%);
 }
 
 .text-gradient {
-  background: linear-gradient(135deg, #9EEAF6 0%, #38C9E8 100%);
+  background: linear-gradient(135deg, #e2ecfa 0%, #c4d6f4 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

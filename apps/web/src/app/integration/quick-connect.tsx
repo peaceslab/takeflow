@@ -2,17 +2,21 @@
 import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import {
   ArrowUpRight,
-  Box,
+  Monitor,
+  Eye,
+  ChevronDown,
+  Terminal,
+  Play,
+  X,
   Check,
   Clipboard,
   CodeXml,
   Download,
   Layers,
-  MousePointer2,
   Sparkles,
-  Workflow,
 } from "lucide-react";
 
+import { FlowGraphic, FrameworkIcon } from "./flow-graphic";
 const modes = [
   {
     label: "React",
@@ -92,14 +96,17 @@ function Copy({
         type="button"
         onClick={copy}
         aria-live="polite"
-        className={
-          primary
-            ? "inline-flex cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-5 py-3 text-sm font-medium text-white transition hover:bg-blue-500"
-            : "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/10 hover:text-white"
-        }
+        className={primary ? "dev-btn dev-primary" : "dev-copy"}
+        data-done={status === "copied"}
       >
-        {status === "copied" ? <Check size={16} /> : <Clipboard size={16} />}
-        {status === "copied" ? "已复制" : primary ? "复制 AI 接入指令" : "复制"}
+        {status === "copied" ? (
+          <Check size={16} />
+        ) : primary ? (
+          <Sparkles size={17} />
+        ) : (
+          <Clipboard size={14} />
+        )}
+        {status === "copied" ? (primary ? "指令已复制" : "已复制") : primary ? "复制 AI 接入指令" : "复制"}
       </button>
       {status === "manual" && (
         <dialog
@@ -117,59 +124,11 @@ function Copy({
             onFocus={(e) => e.target.select()}
           />
           <form method="dialog">
-            <button className="cursor-pointer rounded-lg bg-blue-600 px-4 py-2">
-              关闭
-            </button>
+            <button className="dev-btn dev-primary">关闭</button>
           </form>
         </dialog>
       )}
     </>
-  );
-}
-function Diagram() {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none relative hidden h-52 w-80 shrink-0 lg:block"
-    >
-      <svg
-        viewBox="0 0 320 208"
-        fill="none"
-        className="absolute inset-0 h-full w-full"
-        stroke="#659afa"
-        strokeWidth="1.6"
-      >
-        <path d="M64 46 C142 46 77 104 150 104 M64 163 C142 163 77 104 150 104 M191 104 H272" />
-        <circle cx="108" cy="70" r="3" fill="#a8cbff" />
-        <circle cx="229" cy="104" r="3" fill="#a8cbff" />
-      </svg>
-      {(
-        [
-          [Layers, "模型", 10, 19],
-          [Box, "资产", 10, 136],
-          [Workflow, "画布", 249, 77],
-        ] as const
-      ).map(([Icon, title, left, top]) => {
-        const Glyph = Icon;
-        return (
-          <div
-            key={String(title)}
-            style={{ left: Number(left), top: Number(top) }}
-            className="absolute flex size-14 flex-col items-center justify-center gap-1 rounded-xl border border-blue-300/25 bg-[#172541] text-[10px] text-blue-200"
-          >
-            <Glyph size={19} />
-            {String(title)}
-          </div>
-        );
-      })}
-      <div className="absolute top-[66px] left-[125px] grid size-[76px] place-items-center rounded-2xl border border-blue-400/70 bg-[#122754] shadow-[0_0_42px_#2469ff55]">
-        <span className="tf-mark size-12" />
-      </div>
-      <MousePointer2
-        size={25}
-        className="absolute top-[128px] left-[187px] fill-blue-500 text-blue-200"
-      />
-    </div>
   );
 }
 const subscribe = () => () => {};
@@ -233,213 +192,237 @@ export function QuickConnect() {
   };
   return (
     <>
-      <section className="relative flex items-center justify-between gap-6 overflow-hidden rounded-2xl border border-blue-400/25 bg-[linear-gradient(110deg,#111827,#101c38)] p-6 md:px-9 md:py-7">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-0 w-1/2 opacity-35 [background-image:radial-gradient(#608ad3_1px,transparent_1px)] [background-size:18px_18px] [mask-image:linear-gradient(to_right,transparent,black)]"
-        />
-        <div className="relative">
-          <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-blue-300">
-            <Sparkles size={16} /> TAKEFLOW SDK{" "}
-            <span className="rounded border border-blue-300/25 px-1.5 py-0.5 text-[10px]">
-              ALPHA
-            </span>
-          </div>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight md:text-3xl">
-            让 AI 帮你接入 TakeFlow
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">
-            选择下方接入方式，把指令交给 Codex、Claude Code 或
-            Cursor。让助手复用你的渠道、模型、资产库和品牌设计。
-          </p>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            {["复用现有平台", "本地快速体验"].map((label, i) => (
+      <section className="dev-hero">
+        <div className="dev-width">
+          <div className="dev-intro">
+            <div className="dev-tag">
+              <i />
+              TAKEFLOW SDK <span>ALPHA</span>
+            </div>
+            <h1>
+              让 AI 帮你接入 <em>TakeFlow</em>
+            </h1>
+            <p aria-live="polite">
+              把 <span className="dev-mode" key={index}>{mode.label}</span> 接入指令交给 Codex、Claude Code 或 Cursor，
+              <br className="dev-break" />
+              {platform ? "将 AI 无限画布嵌入你的项目，复用现有模型、资产与品牌设计。" : "在独立页面试用画布，用本地存储和模拟数据验证接入效果。"}
+            </p>
+            <div
+              className="dev-options"
+              role="group"
+              aria-label="接入场景"
+              data-local={!platform}
+            >
+              {["复用现有平台", "本地快速体验"].map((label, i) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={platform === (i === 0)}
+                  onClick={() => setPlatform(i === 0)}
+                >
+                  {i === 0 ? <Layers size={15} /> : <Monitor size={15} />}
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="dev-actions">
+              <Copy
+                key={[index, platform, manager].join("-")}
+                primary
+                value={prompt}
+              />
               <button
-                key={label}
+                className="dev-btn"
                 type="button"
-                aria-pressed={platform === (i === 0)}
-                onClick={() => setPlatform(i === 0)}
-                className="cursor-pointer rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-300 aria-pressed:border-blue-400 aria-pressed:bg-blue-400/15 aria-pressed:text-blue-100"
+                aria-expanded={showPrompt}
+                aria-controls="task"
+                onClick={() => setShowPrompt(!showPrompt)}
               >
-                {label}
+                <Eye size={16} />
+                {showPrompt ? "收起指令" : "预览指令"}
               </button>
-            ))}
-            {index < 2 && (
-              <select
-                aria-label="包管理器"
-                value={manager}
-                onChange={(e) => setManager(e.target.value)}
-                className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm"
-              >
-                {["pnpm", "npm", "yarn", "bun"].map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            )}
+              <a className="dev-link" href="/sdk/llms-full.txt" download>
+                <Download size={15} />
+                下载离线资料
+              </a>
+            </div>
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-4">
-            <Copy
-              key={[index, platform, manager].join("-")}
-              value={prompt}
-              primary
-            />
-            <button
-              type="button"
-              aria-expanded={showPrompt}
-              className="cursor-pointer text-sm text-blue-200"
-              onClick={() => setShowPrompt(!showPrompt)}
-            >
-              {showPrompt ? "收起指令" : "预览指令"}
-            </button>
+          <FlowGraphic
+            labels={modes.map((m) => m.label)}
+            index={index}
+            select={set}
+          />
+        </div>
+      </section>
+      {showPrompt && (
+        <section id="task" className="dev-width dev-task">
+          <div>
+            <strong>
+              {mode.label} · {platform ? "复用现有平台" : "本地快速体验"}
+            </strong>
             <a
-              className="inline-flex items-center gap-2 text-sm text-blue-200 hover:text-white"
-              href="/sdk/llms-full.txt"
-              download
+              className="dev-link"
+              href={
+                "data:text/plain;charset=utf-8," + encodeURIComponent(prompt())
+              }
+              download="takeflow-task.md"
             >
-              <Download size={16} />
-              下载离线资料
+              <Download size={15} />
+              下载当前任务文件
             </a>
           </div>
-          {showPrompt && (
-            <div className="mt-4 rounded-lg bg-black/30 p-4">
-              <p className="whitespace-pre-wrap break-all text-sm leading-6 text-slate-200">
-                {prompt()}
-              </p>
-              <a
-                href={
-                  "data:text/plain;charset=utf-8," +
-                  encodeURIComponent(prompt())
-                }
-                download="takeflow-task.md"
-                className="mt-3 inline-block text-sm text-blue-300"
-              >
-                下载当前任务文件
-              </a>
-            </div>
-          )}
-          <p className="mt-3 text-xs leading-5 text-slate-400">
-            当前指令适用于 {mode.label}
-            。云端助手无法访问本机时，请附上离线资料及所需文件。
-          </p>
-        </div>
-        <Diagram />
-      </section>
-      <section className="mt-10">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold">选择接入方式</h2>
-          <a
-            href={guide}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-sm text-blue-300 hover:text-blue-200"
-          >
-            {mode.label} 指南 <ArrowUpRight size={15} />
-          </a>
-        </div>
-        <div
-          className="mt-4 flex flex-wrap gap-1 border-b border-white/10"
-          role="group"
-          aria-label="接入方式"
-        >
-          {modes.map((m, i) => (
-            <button
-              key={m.label}
-              type="button"
-              aria-pressed={index === i}
-              onClick={() => set(i)}
-              className="cursor-pointer border-b-2 border-transparent px-2 py-3 text-sm text-zinc-400 hover:text-white aria-pressed:border-blue-500 aria-pressed:text-blue-300 sm:px-4"
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <div
-          key={mode.label}
-          className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
-        >
-          <div className="min-w-0">
-            <p className="text-sm leading-6 text-zinc-300">{mode.hint}</p>
-            {index < 2 ? (
-              <>
-                <p className="mt-3 text-sm leading-6 text-zinc-400">
-                  预览包尚未发布到 npm。
-                  <a
-                    className="text-blue-300 hover:underline"
-                    href="/sdk/takeflow-react.tgz"
-                    download
-                  >
-                    下载 SDK 安装包
-                  </a>
-                  ，放到项目根目录后执行
-                </p>
-                <div className="mt-3 flex items-center justify-between gap-1 rounded-lg border border-white/10 bg-white/4 px-2 py-2">
-                  <code className="break-all pl-1 text-xs text-zinc-100 sm:text-sm">
-                    {install}
-                  </code>
-                  <Copy value={() => install} />
-                </div>
-              </>
-            ) : index === 2 ? (
-              <a
-                className="mt-4 inline-flex items-center gap-2 text-sm text-blue-300"
-                href="/sdk/elements.js"
-                download
-              >
-                <Download size={16} />
-                下载 elements.js
-              </a>
-            ) : (
-              <a
-                className="mt-4 inline-flex items-center gap-2 text-sm text-blue-300"
-                target="_blank"
-                href="/embed"
-                rel="noreferrer"
-              >
-                预览嵌入页 <ArrowUpRight size={16} />
-              </a>
-            )}
-          </div>
-          <div className="min-w-0 overflow-hidden rounded-xl border border-white/10 bg-[#111318]">
-            <div className="flex items-center gap-2 border-b border-white/8 bg-white/3 px-4 py-2 text-xs text-zinc-400">
-              <CodeXml size={16} />
-              <span className="mr-auto">{mode.file}</span>
-              <Copy value={() => code} />
-            </div>
-            <pre className="tf-scroll max-h-60 overflow-auto p-4 font-mono text-[13px] leading-6 text-blue-100">
-              <code>{code}</code>
-            </pre>
-          </div>
-        </div>
-      </section>
-      <section className="mt-8 border-t border-white/10 pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p key={prompt()}>{prompt()}</p>
+          <small>
+            云端助手无法访问本机时，请附上离线资料和对应的安装文件。
+          </small>
+        </section>
+      )}
+      <section className="dev-width dev-connect" id="connect">
+        <div className="dev-section-heading">
+          <h2>快速接入</h2>
           <button
             type="button"
-            className="cursor-pointer rounded-lg bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/15"
+            className="dev-btn"
             aria-expanded={preview}
             onClick={() => setPreview(!preview)}
           >
+            {preview ? <X size={16} /> : <Play size={14} />}
             {preview ? "关闭画布体验" : "试用嵌入式画布"}
           </button>
-          <a
-            className="text-sm text-blue-300"
-            href="/sdk/demo.html"
-            target="_blank"
-            rel="noreferrer"
-          >
-            独立 Web Component 示例 ↗
-          </a>
-          <a href="/sdk/manifest.json" className="text-sm text-blue-300">
-            版本与 SHA-256 校验清单 ↗
-          </a>
         </div>
         {preview && (
-          <iframe
-            title="嵌入式画布体验"
-            src="/embed"
-            className="mt-4 h-[65vh] min-h-96 w-full rounded-xl border border-white/10"
-          />
+          <div className="dev-embed">
+            <iframe title="嵌入式画布体验" src="/embed" />
+          </div>
         )}
+        <div className="dev-panel">
+          <div className="dev-tabs">
+            <div role="group" aria-label="接入方式">
+              {modes.map((m, i) => (
+                <button
+                  type="button"
+                  aria-pressed={i === index}
+                  onClick={() => set(i)}
+                  key={m.label}
+                >
+                  <FrameworkIcon index={i} />
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <a
+              href={guide}
+              target="_blank"
+              rel="noreferrer"
+              className="dev-link"
+            >
+              {mode.label} 指南 <ArrowUpRight size={15} />
+            </a>
+          </div>
+          <div className="dev-setup" key={mode.label}>
+            <div className="dev-steps">
+              <div className="dev-step">
+                <span>1</span>
+                {index < 2 ? (
+                  <a href="/sdk/takeflow-react.tgz" download>
+                    下载 SDK 安装包
+                    <Download size={15} />
+                  </a>
+                ) : index === 2 ? (
+                  <a href="/sdk/elements.js" download>
+                    下载 elements.js
+                    <Download size={15} />
+                  </a>
+                ) : (
+                  <a href="/embed" target="_blank" rel="noreferrer">
+                    预览嵌入页
+                    <ArrowUpRight size={15} />
+                  </a>
+                )}
+                <p>
+                  {index < 2
+                    ? "Alpha 版暂未发布到 npm，请将安装包放到项目根目录。"
+                    : mode.hint}
+                </p>
+              </div>
+              <div className="dev-step">
+                <span>2</span>
+                <strong>
+                  {index < 2
+                    ? "安装依赖"
+                    : index === 2
+                      ? "挂载自定义元素"
+                      : "嵌入画布"}
+                </strong>
+                {index < 2 ? (
+                  <>
+                    <div className="dev-select">
+                      <select
+                        aria-label="包管理器"
+                        value={manager}
+                        onChange={(e) => setManager(e.target.value)}
+                      >
+                        {["pnpm", "npm", "yarn", "bun"].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                      <ChevronDown size={13} />
+                    </div>
+                    <div className="dev-shell">
+                      <Terminal size={15} />
+                      <code key={`code-${install}`}>{install}</code>
+                      <Copy key={`copy-${install}`} value={() => install} />
+                    </div>
+                  </>
+                ) : (
+                  <p>
+                    {index === 2
+                      ? "将脚本放入静态资源目录，复制示例代码到页面。"
+                      : "将示例中的地址替换为已部署的 TakeFlow 地址。"}
+                  </p>
+                )}
+              </div>
+              <a
+                className="dev-link dev-demo"
+                href="/sdk/demo.html"
+                target="_blank"
+                rel="noreferrer"
+              >
+                独立 Web Component 示例 <ArrowUpRight size={14} />
+              </a>
+            </div>
+            <div className="dev-editor">
+              <div>
+                <CodeXml size={16} />
+                {mode.file}
+                <Copy value={() => code} />
+              </div>
+              <pre className="tf-scroll">
+                <code>
+                  {code.split("\n").map((line, i) => (
+                    <span className="dev-line" key={i}>
+                      {line
+                        .split(
+                          /("[^"]*"|\b(?:import|from|export|default|function|return|const|if|new|TakeFlow)\b)/g,
+                        )
+                        .map((s, j) =>
+                          j % 2 ? (
+                            <b key={j} data-str={s.startsWith('"')}>
+                              {s}
+                            </b>
+                          ) : (
+                            s
+                          ),
+                        )}
+                      {"\n"}
+                    </span>
+                  ))}
+                </code>
+              </pre>
+              {index < 2 && <p>{mode.hint}</p>}
+            </div>
+          </div>
+        </div>
       </section>
     </>
   );
