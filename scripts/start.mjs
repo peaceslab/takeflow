@@ -5,12 +5,43 @@ import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const win = process.platform === "win32";
-const address = "http://127.0.0.1:3000";
-const [major, minor] = process.versions.node.split(".").map(Number);
 function fail(message) {
   console.error(message);
   process.exit(1);
 }
+
+function getPort() {
+  const portArgIdx = process.argv.findIndex(arg => arg === "-p" || arg === "--port");
+  if (portArgIdx !== -1 && process.argv[portArgIdx + 1]) {
+    const parsed = Number(process.argv[portArgIdx + 1]);
+    if (!Number.isNaN(parsed) && parsed > 0 && parsed <= 65535) return parsed;
+  }
+  const portEq = process.argv.find(arg => arg.startsWith("--port="));
+  if (portEq) {
+    const parsed = Number(portEq.split("=")[1]);
+    if (!Number.isNaN(parsed) && parsed > 0 && parsed <= 65535) return parsed;
+  }
+  const envPort = Number(process.env.PORT);
+  if (!Number.isNaN(envPort) && envPort > 0 && envPort <= 65535) return envPort;
+  return 8300;
+}
+
+async function findAvailablePort(startPort, host = "127.0.0.1") {
+  let port = startPort;
+  while (port <= 65535) {
+    const isAvailable = await new Promise(resolve => {
+      const server = createServer();
+      server.once("error", () => resolve(false));
+      server.listen(port, host, () => {
+        server.close(() => resolve(true));
+      });
+    });
+    if (isAvailable) return port;
+    port++;
+  }
+  fail("未找到可用端口。");
+}
+
 if (major < 22 || (major === 22 && minor < 22)) fail("请安装 Node.js 22.22 或更高版本。");
 const runner = ["pnpm", "corepack pnpm"].find(command => {
   const check = spawnSync(command + " --version", { shell: true, encoding: "utf8", timeout: 30000 });
@@ -21,13 +52,22 @@ if (process.argv.includes("--check")) {
   console.log("Node " + process.versions.node + " / " + runner + " 10 OK");
   process.exit(0);
 }
-const probe = createServer();
-probe.on("error", () => fail("无法监听 3000 端口。请检查已有进程或访问 " + address));
-await new Promise(resolve => probe.listen(3000, "127.0.0.1", () => probe.close(resolve)));
+
+const initialPort = getPort();
+const port = await findAvailablePort(initialPort);
+if (port !== initialPort) {
+  console.log(`提示：端口 ${initialPort} 已被占用，已自动分配空闲端口 ${port}`);
+}
+const address = `http://127.0.0.1:${port}`;
+
 const install = spawnSync(runner + " install --frozen-lockfile", { shell: true, stdio: "inherit" });
 if (install.status !== 0) fail("依赖安装失败，请检查网络及上方错误。");
 console.log(address + "  按 Ctrl+C 停止服务");
-const child = spawn(runner + " dev", { shell: true, stdio: "inherit" });
+const child = spawn(runner + " dev", {
+  shell: true,
+  stdio: "inherit",
+  env: { ...process.env, PORT: String(port) },
+});
 child.on("exit", code => process.exit(code ?? 1));
 for (let i = 0; i < 90; i++) {
   await wait(1000);

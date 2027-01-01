@@ -6,9 +6,9 @@
   "license": "MIT",
   "homepage": "https://www.takeflow.ai",
   "scripts": {
-    "dev": "next dev -H 127.0.0.1",
+    "dev": "next dev -H 127.0.0.1 -p ${PORT:-8300}",
     "build": "next build",
-    "start": "next start -H 127.0.0.1",
+    "start": "next start -H 127.0.0.1 -p ${PORT:-8300}",
     "lint": "eslint --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/model-capability.test.ts src/lib/video-capabilities.test.ts src/lib/video-limits.test.ts src/canvas/lib/idb/local-file-range.test.ts"

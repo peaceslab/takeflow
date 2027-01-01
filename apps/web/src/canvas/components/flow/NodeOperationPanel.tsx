@@ -2861,7 +2861,7 @@ export function NodeOperationPanel({
                       );
                     }
                     if (
-                      currentProvider.supportedVideoDurations &&
+                      currentProvider.supportedVideoDurations?.length &&
                       onVideoDurationChange
                     ) {
                       parts.push(
@@ -2873,6 +2873,12 @@ export function NodeOperationPanel({
                                 (d) => d.value === videoDuration,
                               )?.label || t("ops.duration"),
                       );
+                    } else if (
+                      (currentProvider as { omitDuration?: boolean })
+                        ?.omitDuration ||
+                      activeVideoSpec?.omitDuration
+                    ) {
+                      parts.push("按次");
                     }
                     if (
                       currentProvider.supportsVideoSoundToggle &&
@@ -2935,23 +2941,32 @@ export function NodeOperationPanel({
                           </span>
                         </>
                       )}
-                    {currentProvider.supportedVideoDurations &&
-                      onVideoDurationChange && (
-                        <>
-                          <span className="shrink-0 text-muted-foreground">
-                            ·
-                          </span>
-                          <span className="whitespace-nowrap">
-                            {videoEditMode
-                              ? t("ops.followVideo")
-                              : videoExtendMode && videoDuration === -1
-                                ? t("ops.smartDuration")
-                                : currentProvider.supportedVideoDurations.find(
-                                    (d) => d.value === videoDuration,
-                                  )?.label || t("ops.duration")}
-                          </span>
-                        </>
-                      )}
+                    {currentProvider.supportedVideoDurations?.length &&
+                    onVideoDurationChange ? (
+                      <>
+                        <span className="shrink-0 text-muted-foreground">
+                          ·
+                        </span>
+                        <span className="whitespace-nowrap">
+                          {videoEditMode
+                            ? t("ops.followVideo")
+                            : videoExtendMode && videoDuration === -1
+                              ? t("ops.smartDuration")
+                              : currentProvider.supportedVideoDurations.find(
+                                  (d) => d.value === videoDuration,
+                                )?.label || t("ops.duration")}
+                        </span>
+                      </>
+                    ) : ((currentProvider as { omitDuration?: boolean })
+                        ?.omitDuration ||
+                        activeVideoSpec?.omitDuration) ? (
+                      <>
+                        <span className="shrink-0 text-muted-foreground">
+                          ·
+                        </span>
+                        <span className="whitespace-nowrap">按次一口价</span>
+                      </>
+                    ) : null}
                     {currentProvider.supportedVideoOutputFormats?.length &&
                       onVideoOutputFormatChange && (
                         <>
@@ -3215,9 +3230,8 @@ export function NodeOperationPanel({
                         {t("ops.followVideo")}
                       </p>
                     </div>
-                  ) : (
-                    currentProvider.supportedVideoDurations &&
-                    onVideoDurationChange && (
+                  ) : currentProvider.supportedVideoDurations?.length &&
+                    onVideoDurationChange ? (
                       <div className="space-y-2.5">
                         <div className="text-xs font-semibold text-muted-foreground">
                           {t("ops.duration")}
@@ -3339,8 +3353,18 @@ export function NodeOperationPanel({
                           </div>
                         )}
                       </div>
-                    )
-                  )}
+                    ) : ((currentProvider as { omitDuration?: boolean })
+                        ?.omitDuration ||
+                        activeVideoSpec?.omitDuration) ? (
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-semibold text-muted-foreground">
+                          {t("ops.duration")}
+                        </div>
+                        <div className="rounded-lg border border-border/40 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                          按次一口价（固定规格，无需指定时长）
+                        </div>
+                      </div>
+                    ) : null}
                   {currentProvider.supportedVideoOutputFormats?.length &&
                     onVideoOutputFormatChange && (
                       <div className="space-y-2.5">

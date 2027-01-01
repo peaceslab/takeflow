@@ -46,19 +46,31 @@ export const token75Video: VideoProvider<"token75-video"> = {
       ...(r.videos ?? []).map((url) => ref("video", url)),
       ...(r.audios ?? []).map((url) => ref("audio", url)),
     ];
+    const shouldOmitDuration =
+      r.omitDuration ||
+      r.billing === "request" ||
+      /-fixed(?=-|$)/i.test(r.model) ||
+      /sd-2\.[56].*fixed/i.test(r.model);
+    const payload: Record<string, unknown> = {
+      model: r.model,
+      prompt: r.prompt,
+      resolution: r.resolution,
+      aspect_ratio: r.ratio,
+      ...(references.length ? { references } : {}),
+    };
+    if (
+      !shouldOmitDuration &&
+      typeof r.duration === "number" &&
+      r.duration > 0
+    ) {
+      payload.duration = r.duration;
+    }
     const response = await fetch(v1 + "/videos", {
       method: "POST",
       headers: bearerHeaders(auth.apiKey, {
         "Content-Type": "application/json",
       }),
-      body: JSON.stringify({
-        model: r.model,
-        prompt: r.prompt,
-        resolution: r.resolution,
-        aspect_ratio: r.ratio,
-        duration: r.duration,
-        ...(references.length ? { references } : {}),
-      }),
+      body: JSON.stringify(payload),
     });
     const record = asRecord(await response.json().catch(() => null));
     const data = asRecord(record?.data) ?? record;

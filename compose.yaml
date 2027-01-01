@@ -2,5 +2,5 @@ services:
   takeflow:
     build: .
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:8300:8300"
     init: true

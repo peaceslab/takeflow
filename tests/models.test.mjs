@@ -197,3 +197,20 @@ test("provider requirements restrict frames and durations without changing the r
     ["1080p"],
   );
 });
+
+test("fixed resolution and per-request special models omit duration and lock resolution", () => {
+  const sd720 = resolveVideoSpec({ channel: "token75", id: "sd-2.5-720p" });
+  assert.deepEqual(sd720.resolutions, ["720p"]);
+  assert.equal(sd720.isResolutionLocked, true);
+
+  const fixed = resolveVideoSpec({ channel: "token75", id: "sd-2.5-480-fixed" });
+  assert.equal(fixed.billing, "request");
+  assert.equal(fixed.omitDuration, true);
+  assert.equal(videoConstraintError(fixed, { resolution: "480p" }), undefined);
+  assert.equal(videoConstraintError(fixed, { resolution: "480p", duration: 5 }), undefined);
+
+  const happy1080 = resolveVideoSpec({ channel: "token75", id: "happywan-1080-fixed-novideo" });
+  assert.deepEqual(happy1080.resolutions, ["1080p"]);
+  assert.equal(happy1080.isResolutionLocked, true);
+  assert.equal(happy1080.omitDuration, true);
+});

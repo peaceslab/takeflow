@@ -8,7 +8,7 @@
 | macOS | 终端运行 `sh Start-TakeFlow.command`。如需双击，先执行 `chmod +x Start-TakeFlow.command` |
 | Linux | 运行 `node scripts/start.mjs` |
 
-启动器检查运行环境和 3000 端口，按锁文件安装依赖，启动开发服务，再尝试打开 [本地首页](http://127.0.0.1:3000)。保留终端，按 Ctrl+C 停止。只检查环境可用 `node scripts/start.mjs --check`。
+启动器检查运行环境和端口（默认 8300），按锁文件安装依赖，启动开发服务，再尝试打开 [本地首页](http://127.0.0.1:8300)。保留终端，按 Ctrl+C 停止。只检查环境可用 `node scripts/start.mjs --check`。支持通过 `--port <端口>` 或 `PORT=<端口>` 自定义端口。
 
 ## 不填密钥，先体验
 

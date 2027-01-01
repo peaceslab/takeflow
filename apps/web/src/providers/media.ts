@@ -169,16 +169,27 @@ export const mediaVideo: VideoProvider<"media-video"> = {
   capability: "video",
 
   async create(auth, request) {
+    const shouldOmitDuration =
+      request.omitDuration ||
+      request.billing === "request" ||
+      /-fixed(?=-|$)/i.test(request.model);
+    const params: Record<string, unknown> = {
+      resolution: request.resolution,
+      ratio: request.ratio,
+      ...(request.mode ? { mode: request.mode } : {}),
+      ...(request.mode !== "text-to-video" && request.images.length ? { images: request.images } : {}),
+    };
+    if (
+      !shouldOmitDuration &&
+      typeof request.duration === "number" &&
+      request.duration > 0
+    ) {
+      params.duration = request.duration;
+    }
     const taskId = await submit(auth, {
       model: request.model,
       prompt: request.prompt,
-      params: {
-        resolution: request.resolution,
-        duration: request.duration,
-        ratio: request.ratio,
-        ...(request.mode ? { mode: request.mode } : {}),
-        ...(request.mode !== "text-to-video" && request.images.length ? { images: request.images } : {}),
-      },
+      params,
     });
     return { taskId };
   },

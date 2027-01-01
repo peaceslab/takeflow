@@ -106,6 +106,8 @@ export declare function resolveVideoSpec(context: VideoContext): {
     textResolutions: VideoResolution[] | undefined;
     defaultResolution: VideoResolution;
     defaultDuration: number;
+    isResolutionLocked: boolean;
+    omitDuration: boolean;
     id: string;
     name: string;
     ratios: import("./family.js").VideoRatio[];

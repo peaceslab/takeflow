@@ -34,7 +34,7 @@ TakeFlow runs on your machine. Conversations, canvases, assets, and channel sett
 
 [Release notes](CHANGELOG.md) · [Canvas guide in Chinese](docs/canvas.md) · [Licensing](NOTICE.md)
 
-After starting Studio, open the [integration page](http://127.0.0.1:3000/integration) for framework-specific instructions, offline docs and package downloads.
+After starting Studio, open the [integration page](http://127.0.0.1:8300/integration) for framework-specific instructions, offline docs and package downloads.
 
 ## [Integrate with an AI coding assistant](docs/integration/AI-INTEGRATION.md)
 
@@ -64,7 +64,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
+Open [http://127.0.0.1:8300](http://127.0.0.1:8300).
 
 1. Go to **Settings → Channels**
 2. Enter the base URL and API key

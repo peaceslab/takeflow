@@ -28,7 +28,9 @@ export type VideoRequest = {
   prompt: string;
   resolution: string;
   ratio: string;
-  duration: number;
+  duration?: number;
+  billing?: string;
+  omitDuration?: boolean;
   images: string[];
   /** 参考视频（reference_video / input_video 角色），供多模态参考使用。 */
   videos?: string[];

@@ -196,7 +196,7 @@ export function token75Limits(row: {
     billing:
       row.second || /按秒|元\/秒/.test(desc)
         ? "second"
-        : /按次/.test(desc)
+        : /按次/.test(desc) || /-fixed(?=-|$)/i.test(row.id)
           ? "request"
           : /按\s*token/i.test(desc)
             ? "token"

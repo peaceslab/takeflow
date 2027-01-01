@@ -143,6 +143,14 @@ export function resolveVideoSpec(context: VideoContext) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const isResolutionLocked =
+    resolutions.length === 1 &&
+    (/(?:^|[-_.])(?:480|720|768|1080)p?|[24]k(?=[-_.]|$)/i.test(id) ||
+      sources.resolutions === "title" ||
+      sources.resolutions === "catalog" ||
+      sources.resolutions === "snapshot");
+  const omitDuration =
+    limits.billing === "request" || /-fixed(?=-|$)/i.test(id);
   return {
     ...base,
     resolutions,
@@ -161,6 +169,8 @@ export function resolveVideoSpec(context: VideoContext) {
     defaultDuration: durations.includes(base.defaultDuration)
       ? base.defaultDuration
       : durations[0],
+    isResolutionLocked,
+    omitDuration,
   };
 }
 export type ResolvedVideoSpec = ReturnType<typeof resolveVideoSpec>;
@@ -319,7 +329,11 @@ export function videoConstraintError(
     )
   )
     return "当前参考素材不支持该分辨率";
-  if (input.duration != null && !rule.durations.includes(input.duration))
+  if (
+    !spec.omitDuration &&
+    input.duration != null &&
+    !rule.durations.includes(input.duration)
+  )
     return "当前规格支持的时长为 " + durationLabel(rule.durations);
   if (
     input.hasSound &&

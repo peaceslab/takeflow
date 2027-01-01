@@ -261,10 +261,17 @@ export const VideoNode = memo(function VideoNode({
     if(!selected) return item;
     const spec=specForVideoModel(selected.modelId,selected.channelId);
     const rule=rulesFor(spec,localVideoResolution);
-    return {...item, supportedVideoModes:modesFor(spec,localVideoResolution),
-      supportedVideoDurations:rule.durations.map(value=>({value,label:value+" 秒"})),
-      defaultVideoDuration:rule.durations.includes(spec.defaultDuration)?spec.defaultDuration:rule.durations[0],
-      supportsVideoSoundToggle:rule.sound};
+    return {
+      ...item,
+      omitDuration: spec.omitDuration,
+      isResolutionLocked: spec.isResolutionLocked,
+      supportedVideoModes: modesFor(spec,localVideoResolution),
+      supportedVideoDurations: spec.omitDuration
+        ? []
+        : rule.durations.map(value=>({value,label:value+" 秒"})),
+      defaultVideoDuration: rule.durations.includes(spec.defaultDuration)?spec.defaultDuration:rule.durations[0],
+      supportsVideoSoundToggle: rule.sound,
+    };
   }),[availableProviders,localProvider,localVideoResolution]);
   const [localVideoMode, setLocalVideoMode] = useState(
     (data?.videoMode as string) || "",
