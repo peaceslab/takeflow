@@ -67,8 +67,10 @@ pnpm dev
 Open [http://127.0.0.1:8300](http://127.0.0.1:8300).
 
 1. Go to **Settings → Channels**
-2. Enter the base URL and API key
-3. Fetch models, enable the ones you need, and confirm capability and protocol
+2. Enter the base URL and API key, then enable the channel
+3. Fetch or manually add models, confirm capability and protocol, and enable the ones you need
+
+The model list starts empty. For Ollama and ComfyUI, test the connection without a key, then enable the channel and the models or workflows you need.
 
 Local chat can use [Ollama](https://ollama.com/). The default address is `http://127.0.0.1:11434`.
 

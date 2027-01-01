@@ -2,7 +2,7 @@ import { CHANNELS, CLOUD_CHANNEL_IDS, type CloudChannelId } from "./channels";
 import { COMFYUI_DEFAULT_BASE_URL, normalizeComfyWorkflows, type ComfyuiWorkflow } from "./comfyui";
 import { normalizeCustomChannels, type CustomChannel } from "./custom-channels";
 import { MANJU_ORIGIN } from "./manju";
-import { normalizeCatalog, type CatalogModel } from "./model-catalog";
+import { requireCredentials, normalizeCatalog, type CatalogModel } from "./model-catalog";
 import { OLLAMA_DEFAULT_BASE_URL, type OllamaLocalModel } from "./ollama";
 import { persistedSetting } from "./persisted-setting";
 
@@ -23,6 +23,7 @@ export type CloudChannelSettings = {
 export type OllamaSettings = {
   baseUrl: string;
   models: OllamaLocalModel[];
+  enabled: boolean;
   lastOkAt?: number;
 };
 
@@ -30,6 +31,7 @@ export type ComfyuiSettings = {
   baseUrl: string;
   /** 每条工作流就是模型选择里的一个条目，由用户自己贴 JSON 并标记类型。 */
   workflows: ComfyuiWorkflow[];
+  enabled: boolean;
   lastOkAt?: number;
   version?: string;
 };
@@ -49,7 +51,7 @@ function cloudDefaults() {
   return Object.fromEntries(
     CLOUD_CHANNEL_IDS.map((id) => [
       id,
-      { baseUrl: defaultBaseUrl(id), apiKey: "", enabled: true, models: normalizeCatalog(undefined, id) },
+      { baseUrl: defaultBaseUrl(id), apiKey: "", enabled: false, models: normalizeCatalog(undefined, id) },
     ]),
   ) as Record<CloudChannelId, CloudChannelSettings>;
 }
@@ -57,10 +59,12 @@ function cloudDefaults() {
 export const DEFAULT_SETTINGS: ChannelSettingsState = {
   ...cloudDefaults(),
   ollama: {
+    enabled: false,
     baseUrl: OLLAMA_DEFAULT_BASE_URL,
     models: [],
   },
   comfyui: {
+    enabled: false,
     baseUrl: COMFYUI_DEFAULT_BASE_URL,
     workflows: [],
   },
@@ -68,12 +72,12 @@ export const DEFAULT_SETTINGS: ChannelSettingsState = {
 };
 
 function normalizeCloud(raw: Partial<CloudChannelSettings> | undefined, id: CloudChannelId): CloudChannelSettings {
-  return {
+  return requireCredentials({
     baseUrl: raw?.baseUrl?.trim() || DEFAULT_SETTINGS[id].baseUrl,
-    apiKey: raw?.apiKey || "",
-    enabled: raw?.enabled !== false,
+    apiKey: typeof raw?.apiKey === "string" ? raw.apiKey : "",
+    enabled: raw?.enabled === true,
     models: normalizeCatalog(raw?.models, id),
-  };
+  });
 }
 
 function normalizeChannelSettings(raw: unknown): ChannelSettingsState {
@@ -82,6 +86,7 @@ function normalizeChannelSettings(raw: unknown): ChannelSettingsState {
   const ollama = {
     ...DEFAULT_SETTINGS.ollama,
     ...parsed.ollama,
+    enabled: Boolean(parsed.ollama?.enabled && parsed.ollama.lastOkAt),
     models: Array.isArray(parsed.ollama?.models) ? parsed.ollama.models : [],
   };
   if (!ollama.baseUrl.trim()) {
@@ -90,6 +95,7 @@ function normalizeChannelSettings(raw: unknown): ChannelSettingsState {
   const comfyui = {
     ...DEFAULT_SETTINGS.comfyui,
     ...parsed.comfyui,
+    enabled: Boolean(parsed.comfyui?.enabled && parsed.comfyui.lastOkAt),
     workflows: normalizeComfyWorkflows(parsed.comfyui?.workflows),
   };
   if (!comfyui.baseUrl.trim()) {
@@ -125,7 +131,7 @@ export function saveChannelSettings(next: ChannelSettingsState) {
 }
 
 export function ollamaReady(settings: ChannelSettingsState = loadChannelSettings()) {
-  return settings.ollama.models.length > 0 || Boolean(settings.ollama.lastOkAt);
+  return Boolean(settings.ollama.lastOkAt);
 }
 
 /** 记录一次成功的 Ollama 连接：写入本地模型列表和连接时间。 */
@@ -133,11 +139,13 @@ export function markOllamaConnected(
   settings: ChannelSettingsState,
   models: OllamaLocalModel[],
 ): ChannelSettingsState {
-  return { ...settings, ollama: { ...settings.ollama, models, lastOkAt: Date.now() } };
+  const active = new Set(settings.ollama.models.filter(m => m.enabled).map(m => m.id));
+  const refreshed = models.map(model => ({ ...model, enabled: active.has(model.id) }));
+  return { ...settings, ollama: { ...settings.ollama, models: refreshed, lastOkAt: Date.now() } };
 }
 
 export function comfyuiReady(settings: ChannelSettingsState = loadChannelSettings()) {
-  return settings.comfyui.workflows.some((workflow) => Boolean(workflow.name.trim() && workflow.json.trim()));
+  return Boolean(settings.comfyui.lastOkAt);
 }
 
 /** 记录一次成功的 ComfyUI 连接：写入版本号和连接时间。 */

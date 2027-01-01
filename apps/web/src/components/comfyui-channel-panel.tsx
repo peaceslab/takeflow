@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { createComfyWorkflow, parseComfyWorkflow, type ComfyuiWorkflow } from "@/lib/comfyui";
 import type { ChannelSettingsState, ComfyuiSettings } from "@/lib/settings-store";
 import { IconChevron, IconPlus, IconTrash, IconUpload } from "./icons";
 import {
+  Switch,
   ApiNotes,
   Button,
   FeedbackText,
@@ -25,6 +26,7 @@ export function ComfyuiChannelPanel({
   saved,
   testing,
   feedback,
+  onCommit,
   onSave,
   onTest,
 }: {
@@ -33,9 +35,11 @@ export function ComfyuiChannelPanel({
   saved: boolean;
   testing: boolean;
   feedback: Feedback;
+  onCommit: (settings: ChannelSettingsState) => void;
   onSave: () => void;
   onTest: () => void;
 }) {
+  const [warning, setWarning] = useState("");
   const workflows = settings.comfyui.workflows;
 
   function patchComfyui(patch: Partial<ComfyuiSettings>) {
@@ -43,7 +47,18 @@ export function ComfyuiChannelPanel({
   }
 
   function updateWorkflow(id: string, patch: Partial<ComfyuiWorkflow>) {
-    patchComfyui({ workflows: workflows.map((item) => (item.id === id ? { ...item, ...patch } : item)) });
+    setWarning("");
+    if (patch.enabled) {
+      const workflow = workflows.find(item => item.id === id);
+      if (!settings.comfyui.lastOkAt || !workflow?.name.trim() || !parseComfyWorkflow(workflow.json).ok) {
+        setWarning("启用前请先测试连接，并填写工作流名称和有效的 JSON。");
+        return;
+      }
+    }
+    const updated = workflows.map(item => item.id === id ? { ...item, ...patch } : item);
+    if (patch.enabled !== undefined) {
+      onCommit({ ...settings, comfyui: { ...settings.comfyui, workflows: updated } });
+    } else patchComfyui({ workflows: updated });
   }
 
   function addWorkflow() {
@@ -62,7 +77,7 @@ export function ComfyuiChannelPanel({
           <Field label="服务地址">
             <TextInput
               value={settings.comfyui.baseUrl}
-              onChange={(baseUrl) => patchComfyui({ baseUrl })}
+              onChange={(baseUrl) => patchComfyui({ baseUrl, enabled: false, lastOkAt: undefined, version: undefined })}
               placeholder="http://127.0.0.1:8188"
             />
           </Field>
@@ -102,6 +117,7 @@ export function ComfyuiChannelPanel({
           </p>
         ) : (
           <div className="space-y-3 p-2">
+            {warning && <p role="alert" className="px-3 text-sm text-amber-200">{warning}</p>}
             {workflows.map((workflow) => (
               <WorkflowEditor
                 key={workflow.id}
@@ -143,6 +159,8 @@ function WorkflowEditor({
   return (
     <div className="rounded-xl border border-white/8 bg-black/20 p-3">
       <div className="flex flex-wrap items-center gap-2">
+        <Switch label={`启用 ${workflow.name}`} checked={Boolean(workflow.enabled)}
+          onChange={() => onPatch({ enabled: !workflow.enabled })} />
         <div className="min-w-40 flex-1">
           <TextInput
             value={workflow.name}
@@ -215,7 +233,7 @@ function WorkflowEditor({
             {parsed.ok ? "JSON 格式正确" : parsed.error}
           </span>
         ) : (
-          <span className="text-xs text-zinc-600">填名称并贴上工作流 JSON 后即可用</span>
+          <span className="text-xs text-zinc-600">填写名称并贴上工作流 JSON 后手动启用</span>
         )}
       </div>
     </div>

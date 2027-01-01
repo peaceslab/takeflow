@@ -1,3 +1,4 @@
+import { editSchema, type AgentGraph, type GraphEdit } from "./agent-graph";
 import { isAgentStatusText, normalizeApproval, type AgentApproval, type AgentApprovalJob } from "./agent-approval";
 import { collectInvokedSkills } from "./agent-skill-text";
 import { hydrateUserSkills, invokedUserSkills } from "./user-skills";
@@ -99,7 +100,7 @@ export async function streamAgent(
   onUpdate: (patch: AgentStreamPatch) => void,
   resume?: AgentApprovalResumeInput,
   videoParams: VideoGenParams = loadGenerateVideoParams(),
-  canvas?: { onText: (note: { name: string; text: string }) => void },
+  canvas?: { graph: AgentGraph; onEdit: (edit: GraphEdit) => void; onText: (note: { name: string; text: string }) => void },
   signal?: AbortSignal,
 ): Promise<AgentStreamResult> {
   const prepared = prepareAgentHistory(history, current);
@@ -107,6 +108,14 @@ export async function streamAgent(
   const invokedSkills = collectInvokedSkills(history, current);
   const channels = loadChannelSettings();
   const channel = chatRoute(chatParams);
+  if (channel === "ollama") {
+    if (!channels.ollama.enabled || !channels.ollama.models.some(m => m.enabled && m.id === chatParams.model)) {
+      throw new Error("请先启用 Ollama 渠道和对话模型。");
+    }
+  } else {
+    const chat = resolveModelTarget(channels, "chat", chatParams.channel, chatParams.model);
+    if (!chat.ok) throw new Error(chat.error);
+  }
   const { channel: customChannel, model: customModel } =
     channel === "custom" ? findCatalogModel(channels, chatParams.channel, chatParams.model) : {};
   imageParams = { ...imageParams, ...availableSelection(channels, "image", imageParams) };
@@ -125,7 +134,7 @@ export async function streamAgent(
         chatParams,
         imageParams,
         videoParams,
-        manju: channels.manju,
+        manju: channel === "manju" ? { baseUrl: channels.manju.baseUrl, apiKey: channels.manju.apiKey } : undefined,
         custom: customChannel
           ? {
               baseUrl: customChannel.baseUrl,
@@ -146,6 +155,7 @@ export async function streamAgent(
         model: chatModelId(chatParams),
         approvalResume: resume,
         canvas: Boolean(canvas),
+        graph: canvas?.graph,
       }),
     });
   } catch (error) {
@@ -166,6 +176,9 @@ export async function streamAgent(
   const decoder = new TextDecoder();
   let buffer = "";
   let content = "";
+  let finished = false;
+  let hasReply = false;
+  let edit: GraphEdit | undefined;
   const images: string[] = [];
   const videos: string[] = [];
   let inquiry: AgentInquiry | undefined;
@@ -181,6 +194,7 @@ export async function streamAgent(
 
   const apply = (event: string, raw: string) => {
     const data = JSON.parse(raw) as {
+      edit?: unknown;
       text?: string;
       name?: string;
       content?: string;
@@ -191,12 +205,13 @@ export async function streamAgent(
       approval?: unknown;
     };
     if (event === "status" && data.text) {
-      if (!content.trim() || isAgentStatusText(content)) {
+      if (!hasReply) {
         content = data.text;
         onUpdate(snapshot());
       }
     }
     if (event === "delta" && typeof data.text === "string") {
+      hasReply = true;
       content = data.text;
       onUpdate(snapshot());
     }
@@ -208,6 +223,7 @@ export async function streamAgent(
       videos.push(...data.videos);
       onUpdate(snapshot());
     }
+    if (event === "canvas_edit" && canvas) edit = editSchema.parse(data.edit);
     if (event === "canvas_text" && data.text) {
       canvas?.onText({ name: data.name || "文本", text: data.text });
     }
@@ -220,7 +236,8 @@ export async function streamAgent(
       onUpdate(snapshot());
     }
     if (event === "done") {
-      content = data.content || content;
+      finished = true;
+      content = data.content || (hasReply ? content : "");
       if (data.images?.length) images.push(...data.images.filter((item) => !images.includes(item)));
       if (data.videos?.length) videos.push(...data.videos.filter((item) => !videos.includes(item)));
       inquiry = normalizeInquiry(data.inquiry) || inquiry;
@@ -236,23 +253,30 @@ export async function streamAgent(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
       const parts = buffer.split("\n\n");
       buffer = parts.pop() || "";
       for (const item of parseNamedSse(`${parts.join("\n\n")}\n\n`)) {
         apply(item.event, item.data);
       }
     }
+    buffer += decoder.decode();
     for (const item of parseNamedSse(buffer)) {
       apply(item.event, item.data);
     }
+    signal?.throwIfAborted();
+    if (!finished) throw new Error("连接中断，回复未完成，请重试");
+    if (edit) canvas?.onEdit(edit);
   } catch (error) {
+    await reader.cancel().catch(() => undefined);
     const aborted = Boolean(signal?.aborted) || (error instanceof Error && error.name === "AbortError");
+    const reason = error instanceof Error ? error.message : "对话失败";
+    const partial = hasReply && !isAgentStatusText(content) ? content.trim() : "";
     return {
       ok: false,
       aborted,
-      error: aborted ? "已停止生成" : error instanceof Error ? error.message : "Agent 失败",
-      content,
+      error: aborted ? "已停止生成" : [partial, reason].filter(Boolean).join("\n\n"),
+      content: aborted ? [partial, "已停止生成"].filter(Boolean).join("\n\n") : partial,
       images,
       videos,
       inquiry,

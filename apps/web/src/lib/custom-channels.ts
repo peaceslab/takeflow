@@ -1,5 +1,5 @@
 import { cleanLimits } from "./video-limits";
-import { normalizeCatalog, type CatalogModel } from "./model-catalog";
+import { requireCredentials, normalizeCatalog, type CatalogModel } from "./model-catalog";
 
 export type CustomChannel = {
   id: string;
@@ -21,14 +21,14 @@ export function createCustomChannel(): CustomChannel {
     name: "自定义渠道",
     baseUrl: "",
     apiKey: "",
-    enabled: true,
+    enabled: false,
     models: [],
   };
 }
 
 export function customChannelReady(channel?: CustomChannel | null) {
   return Boolean(
-    channel?.apiKey.trim() && channel.models.some((model) => model.enabled && model.id.trim()),
+    channel?.apiKey.trim() && channel.baseUrl.trim(),
   );
 }
 
@@ -50,14 +50,14 @@ function normalizeCustomChannel(raw: unknown): CustomChannel | null {
   const rec = raw as Partial<CustomChannel>;
   const id = typeof rec.id === "string" ? rec.id.trim() : "";
   if (!id) return null;
-  return {
+  return requireCredentials({
     id,
     name: cleanName(rec.name),
     baseUrl: typeof rec.baseUrl === "string" ? rec.baseUrl.trim() : "",
     apiKey: typeof rec.apiKey === "string" ? rec.apiKey : "",
-    enabled: rec.enabled !== false,
+    enabled: rec.enabled === true,
     models: normalizeCatalog(rec.models, id, "chat"),
-  };
+  });
 }
 
 function cleanName(value: unknown) {

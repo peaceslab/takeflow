@@ -103,7 +103,10 @@ export function usePersistNodeOperationDraft(
       omitKeys: latest.omitKeys,
     });
     if (!patch) return;
-    latest.updateNode(nodeId, patch, skipHistory ? { skipHistory: true } : undefined);
+    // 模型列表异步加载后补齐首个默认值，不应在创建节点和后续编辑之间插入一次撤销。
+    const initialProvider = !includePrompt && !asNodeDataRecord(latest.data)?.provider &&
+      Boolean(patch.provider) && Object.keys(patch).length === 1;
+    latest.updateNode(nodeId, patch, skipHistory || initialProvider ? { skipHistory: true } : undefined);
   }, [nodeId]);
 
   useEffect(() => {

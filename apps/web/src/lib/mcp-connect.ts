@@ -10,6 +10,9 @@ const RESERVED_TOOL_NAMES = new Set([
   "generate_image",
   "generate_video",
   "add_text_node",
+  "read_canvas",
+  "edit_canvas",
+  "manage_canvas",
 ]);
 
 export type McpListedTool = {

@@ -2,6 +2,12 @@ import { test, expect, type Page } from "@playwright/test";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 
+async function enableMockChat(page: Page) {
+  await page.addInitScript(() => localStorage.setItem("takeflow.channels", JSON.stringify({
+    ollama: { enabled: true, lastOkAt: 1, models: [{ enabled: true, id: "mock", name: "Local mock" }] },
+  })));
+}
+
 async function library(page: Page) {
   await page.goto("/");
   await page.getByTitle("画布", { exact: true }).first().click();
@@ -207,6 +213,7 @@ test("channel connectivity does not report errors as successful models", async (
 });
 
 test("canvas agent sends the selected upload as a readable image", async ({ page }) => {
+  await enableMockChat(page);
   await page.route("**/api/agent", route => route.fulfill({
     contentType: "text/event-stream",
     body: 'event: delta\ndata: {"text":"已收到图片"}\n\nevent: done\ndata: {}\n\n',
@@ -278,7 +285,7 @@ test("zoom shortcuts fit the selection and restore the storyboard", async ({ pag
 test("Studio canvas text adapter reuses one mock receipt",async({page})=>{
 let count=0
 await page.route("**/api/ollama/chat",route=>{count++;return route.fulfill({json:{ok:true,content:"mock storyboard"}})})
-await page.addInitScript(()=>localStorage.setItem("takeflow.channels",JSON.stringify({ollama:{models:[{id:"mock",name:"Local mock"}]}})))
+await enableMockChat(page);
 await library(page)
 await create(page)
 const id=await page.evaluate(async()=>{
@@ -291,3 +298,67 @@ return a.data.taskId
 await expect.poll(()=>page.evaluate(async id=>(await (await fetch("/api/canvas/tasks/"+id)).json()).data.items?.[0]?.metadata?.content,id)).toBe("mock storyboard")
 expect(count).toBe(1)
 })
+
+test("agent previews a linked workflow, applies it as one group and updates only the requested node", async ({page}) => {
+  await enableMockChat(page);
+  await page.route("**/api/agent", async route => {
+    const { graph } = route.request().postDataJSON();
+    const target = graph.nodes.find((n:{type:string})=>n.type==="textNode");
+    const edit = target ? {
+      create:[],update:[{id:target.id,content:"黄昏咖啡馆"}],connect:[],
+    } : {
+      create:[
+        {id:"new_script",type:"textNode",name:"脚本",content:"清晨咖啡馆"},
+        {id:"new_image",type:"imageNode",name:"首帧",content:"晨光"},
+        {id:"new_video",type:"videoNode",name:"成片",content:"缓慢推进"},
+      ],
+      update:[],
+      connect:[{source:"new_script",target:"new_image"},{source:"new_image",target:"new_video"}],
+    };
+    await route.fulfill({contentType:"text/event-stream",body:
+      `event: canvas_edit\ndata: ${JSON.stringify({edit})}\n\nevent: done\ndata: {"content":"请检查方案"}\n\n`});
+  });
+  await library(page);
+  await create(page);
+  await page.getByRole("button", { name: "与 AI 对话" }).click();
+  const input = page.locator('.tf-editor[role="textbox"][contenteditable="true"]');
+  const apply = page.getByRole("button",{name:"应用到画布"});
+  await input.fill("搭建咖啡广告工作流");
+  await input.press("Enter");
+  await expect(apply).toBeVisible();
+  await expect(nodes(page)).toHaveCount(0);
+  await apply.click();
+  await expect(nodes(page)).toHaveCount(4);
+  await expect(page.locator(".react-flow__edge")).toHaveCount(2);
+  await input.fill("改为黄昏");
+  await input.press("Enter");
+  await expect(apply).toBeVisible();
+  await expect(nodes(page).filter({hasText:"清晨咖啡馆"})).toHaveCount(1);
+  await apply.click();
+  await expect(nodes(page).filter({hasText:"黄昏咖啡馆"})).toHaveCount(1);
+  await page.mouse.click(100,650);
+  await page.keyboard.press("Control+z");
+  await expect(nodes(page).filter({hasText:"清晨咖啡馆"})).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect(nodes(page)).toHaveCount(0);
+});
+
+test("interrupted canvas stream keeps partial text and discards uncommitted edits", async ({page}) => {
+  await enableMockChat(page);
+  await page.route("**/api/agent", route => route.fulfill({
+    contentType:"text/event-stream",
+    body: 'event: delta\r\ndata: {"text":"部分回复"}\r\n\r\nevent: canvas_edit\r\ndata: {"edit":{"create":[{"id":"new_a","name":"草案","type":"textNode","content":"未完成"}],"update":[],"connect":[]}}\r\n\r\n',
+  }));
+  await library(page);
+  await create(page);
+  await page.getByRole("button",{name:"与 AI 对话"}).click();
+  const prompt=page.getByRole("button",{name:/搭建三镜咖啡广告/});
+  await expect(prompt).toBeEnabled();
+  await prompt.click();
+  await page.getByRole("button",{name:"发送",exact:true}).click();
+  const alert=page.getByRole("dialog").getByRole("alert");
+  await expect(alert).toContainText("部分回复");
+  await expect(alert).toContainText("连接中断");
+  await expect(page.getByRole("button",{name:"应用到画布"})).toHaveCount(0);
+  await expect(nodes(page)).toHaveCount(0);
+});

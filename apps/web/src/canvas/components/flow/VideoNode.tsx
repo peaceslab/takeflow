@@ -1,3 +1,4 @@
+import { usePromptDraft } from "@canvas/hooks/flow/usePromptDraft";
 import { useTranslations } from "next-intl";
 import { bindCanvasTools } from "@canvas/lib/flow/canvasToolsI18n";
 import { useMemo, useEffect, useLayoutEffect, useState, useRef, memo, useCallback } from "react";
@@ -229,9 +230,7 @@ export const VideoNode = memo(function VideoNode({
   const detachedNodeGap = 220;
 
   // ✅ 使用本地状态存储编辑中的数据（不自动保存）
-  const [localPrompt, setLocalPrompt] = useState(
-    (data?.prompt as string) || "",
-  );
+  const [localPrompt, setLocalPrompt, promptRevision] = usePromptDraft(data?.prompt);
   const [promptSyncToken, setPromptSyncToken] = useState<number | undefined>(
     undefined,
   );
@@ -2409,7 +2408,7 @@ export const VideoNode = memo(function VideoNode({
             setLocalPrompt(trimmed);
             updateNode(id, { prompt: trimmed });
           }}
-          promptSyncToken={promptSyncToken}
+          promptSyncToken={`${promptRevision}-${promptSyncToken ?? ""}`}
           promptOptimize={{
             visible: isSeedance25Provider(localProvider),
             loading: isOptimizing,

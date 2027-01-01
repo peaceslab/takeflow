@@ -93,6 +93,7 @@ export function comfyVersion(raw: unknown) {
 
 /** 一条「工作流即模型」的条目：用户自己贴 JSON 并标记它是出图还是出视频。 */
 export type ComfyuiWorkflow = {
+  enabled?: boolean;
   id: string;
   name: string;
   capability: "image" | "video";
@@ -116,6 +117,7 @@ function normalizeComfyWorkflow(raw: unknown): ComfyuiWorkflow | null {
   const name = typeof rec.name === "string" ? rec.name.trim() : "";
   return {
     id,
+    enabled: rec.enabled === true,
     name: name || "新工作流",
     capability: rec.capability === "video" ? "video" : "image",
     json: typeof rec.json === "string" ? rec.json : "",

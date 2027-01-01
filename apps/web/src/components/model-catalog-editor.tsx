@@ -21,7 +21,6 @@ import { IconChevron, IconPlus, IconRefresh, IconSearch, IconTrash } from "./ico
 import { Button, FeedbackText, Section, Switch, TextInput, type Feedback } from "./settings-ui";
 
 const SOURCE_LABEL: Record<ModelSource, string> = {
-  preset: "内置",
   fetched: "拉取",
   manual: "手填",
 };
@@ -171,7 +170,7 @@ export function ModelCatalogEditor({
     setManualId("");
     setManualName("");
     setAdding(false);
-    setFeedback({ ok: true, text: `已添加 ${manualName.trim() || id}，请确认它的用途。` });
+    setFeedback({ ok: true, text: `已添加 ${manualName.trim() || id}，请确认用途后手动启用。` });
   }
 
   return (
@@ -400,9 +399,7 @@ export function ModelRow({
         <IconChevron className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-zinc-400" />
       </span>
       <span className="w-8 shrink-0 text-center text-[11px] text-zinc-600">{SOURCE_LABEL[model.source]}</span>
-      {!onRemove ? null : model.source === "preset" ? (
-        <span className="size-7 shrink-0" aria-hidden />
-      ) : (
+      {!onRemove ? null : (
         <button
           type="button"
           onClick={onRemove}

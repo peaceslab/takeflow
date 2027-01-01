@@ -111,10 +111,11 @@ test("video channel adapters keep SKU and roles through create and poll", async 
       "token75-video",
       "opaque",
       { videoLimits: { billing: "request", durations: [30] }, duration: 30 },
-      { duration: 30 },
+      {},
       "/v1/videos",
       "/v1/videos/demo",
     );
+    expect(calls[0].body).not.toHaveProperty("duration");
     await submit(
       "openrouter-video",
       "google/veo-3.1",
@@ -178,7 +179,7 @@ test("video channel adapters keep SKU and roles through create and poll", async 
           byResolution: { "480p": { maxVideos: 5 } },
         },
       },
-      { model: "opaque", videoLimits: { billing: "request", durations: [30] } },
+      { model: "opaque", videoLimits: { billing: "second", durations: [30] } },
       { model: "sd-2.0-720-900" },
       { model: "sd-2.5-720p", images: ["data:image/png;base64,AA=="] },
       { protocol: "dashscope-video", model: "wan2.6-i2v" },

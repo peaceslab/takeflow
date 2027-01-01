@@ -25,6 +25,7 @@ const BRAND_PATHS: Record<string, string> = {
 
 /** 走 brand-logo 里已有的规范路径（Gemini 用 Google 星标、Ollama 用官方图形）。 */
 const BRAND_REFS: Record<string, { brand: BrandId }> = {
+  openai: { brand: "openai" },
   gemini: { brand: "google" },
   ollama: { brand: "ollama" },
 };

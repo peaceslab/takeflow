@@ -133,7 +133,7 @@ function ChatModelGuideBody({ className, onAction }: { className?: string; onAct
       onAction={onAction}
       icon={<AssistantIcon className="size-[18px]" />}
       title="还没有可用的对话模型"
-      description="连接一个云端渠道，或启动本地 Ollama，就能开始对话、写脚本和分镜。"
+      description="在渠道设置中配置云端服务或测试 Ollama 连接，再启用渠道和对话模型。"
     />
   );
 }

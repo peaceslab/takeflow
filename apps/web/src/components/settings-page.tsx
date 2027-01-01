@@ -22,6 +22,7 @@ import {
   catalogChannels,
   clearCatalogModels,
   removeCatalogModel,
+  requireCredentials,
   mapChannelModels,
   updateCatalogModel,
   type CatalogModel,
@@ -68,6 +69,7 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const latestSave = useRef(0);
   const [testing, setTesting] = useState(false);
+  const [warning, setWarning] = useState("");
   const [feedback, setFeedback] = useState<Feedback>(null);
   const customSelected = selectedId.startsWith("custom:")
     ? settings.custom.find((item) => item.id === selectedId.slice("custom:".length)) || null
@@ -79,21 +81,21 @@ export function SettingsPage() {
 
   const ollamaReady = hasOllamaLink(settings);
   const comfyuiReady = hasComfyuiLink(settings);
-  const enabledModelCount = catalogChannels(settings).reduce(
-    (sum, channel) => sum + (channel.enabled ? channel.models.filter((model) => model.enabled).length : 0),
+  const addedModelCount = catalogChannels(settings).reduce(
+    (sum, channel) => sum + channel.models.length,
     0,
   );
 
   function channelReady(channel: Channel) {
-    if (isCloudChannel(channel.id)) return Boolean(settings[channel.id].apiKey.trim());
+    if (isCloudChannel(channel.id)) return Boolean(settings[channel.id].apiKey.trim() && settings[channel.id].baseUrl.trim());
     if (channel.id === "ollama") return ollamaReady;
     if (channel.id === "comfyui") return comfyuiReady;
     return false;
   }
 
-  /** 云端渠道的开关状态；本地/自定义渠道不用这里的默认值。 */
-  function cloudEnabled(channel: Channel) {
-    return isCloudChannel(channel.id) ? settings[channel.id].enabled !== false : true;
+  function channelEnabled(channel: Channel) {
+    const id = channel.id;
+    return (isCloudChannel(id) || id === "ollama" || id === "comfyui") && settings[id].enabled;
   }
 
   function setChannelEnabled(id: string, enabled: boolean) {
@@ -105,12 +107,18 @@ export function SettingsPage() {
       });
       return;
     }
-    if (!isCloudChannel(id)) return;
+    if (id === "ollama" || id === "comfyui") {
+      if (enabled && !settings[id].lastOkAt) {
+        select(id);
+        setWarning("请先测试本地服务连接，成功后再启用渠道。");
+        return;
+      }
+    } else if (!isCloudChannel(id)) return;
     commitSettings({ ...settings, [id]: { ...settings[id], enabled } });
   }
 
   function statusLabel(channel: Channel) {
-    if (isCloudChannel(channel.id) && settings[channel.id].enabled === false) return "已关闭";
+    if (channelReady(channel) && !channelEnabled(channel)) return "已关闭";
     if (channelReady(channel)) return channel.id === "ollama" ? "已连接" : "已配置";
     if (channel.status === "soon") return "即将接入";
     return "未配置";
@@ -123,6 +131,20 @@ export function SettingsPage() {
   }
 
   function commitSettings(next: ChannelSettingsState) {
+    setWarning("");
+    const before = new Map(catalogChannels(settings).map(channel => [channel.id, channel]));
+    for (const channel of catalogChannels(next)) {
+      if (channel.ready) continue;
+      const previous = before.get(channel.id);
+      const active = new Set(previous?.models.filter(model => model.enabled).map(model => model.id));
+      if ((channel.enabled && !previous?.enabled) || channel.models.some(model => model.enabled && !active.has(model.id))) {
+        setWarning(`请先填写 ${channel.name} 的服务地址和 API Key，再启用渠道或模型。`);
+        return;
+      }
+      const id = channel.id;
+      if (isCloudChannel(id)) next = { ...next, [id]: requireCredentials(next[id]) };
+      else next = { ...next, custom: next.custom.map(item => item.id === id ? requireCredentials(item) : item) };
+    }
     setSettings(next);
     const revision = ++latestSave.current;
     setSaving(true);
@@ -136,6 +158,7 @@ export function SettingsPage() {
 
   function select(id: string) {
     setTab("channels");
+    setWarning("");
     setSelectedId(id);
     setFeedback(null);
   }
@@ -299,7 +322,7 @@ export function SettingsPage() {
                   active={selectedId === MODELS_ID}
                   ready
                   icon={<IconLayout className="size-4" />}
-                  trailing={<span className="shrink-0 text-[11px] text-zinc-500">{enabledModelCount}</span>}
+                  trailing={<span className="shrink-0 text-[11px] text-zinc-500">{addedModelCount}</span>}
                   onClick={() => select(MODELS_ID)}
                 />
                 <div className="my-1 h-px bg-white/6" />
@@ -310,8 +333,8 @@ export function SettingsPage() {
                     name={channel.name}
                     active={channel.id === selectedId}
                     ready={channelReady(channel)}
-                    enabled={cloudEnabled(channel)}
-                    switchable={isCloudChannel(channel.id)}
+                    enabled={channelEnabled(channel)}
+                    switchable={channel.status === "ready"}
                     soon={channel.status === "soon"}
                     onClick={() => select(channel.id)}
                     onToggle={(next) => setChannelEnabled(channel.id, next)}
@@ -343,6 +366,7 @@ export function SettingsPage() {
               </aside>
 
               <div className="min-w-0">
+                {warning && <p role="alert" className="mb-3 rounded-xl bg-amber-400/10 px-4 py-3 text-sm text-amber-200">{warning}</p>}
                 {selectedId === MODELS_ID ? (
                   <AllModelsPanel
                     saveStatus={saving ? "正在保存…" : saved ? "已保存" : ""}
@@ -373,7 +397,7 @@ export function SettingsPage() {
                 ) : (
                   <ChannelPanel
                     selected={selected}
-                    status={{ ready: channelReady(selected) && cloudEnabled(selected), label: statusLabel(selected) }}
+                    status={{ ready: channelReady(selected) && channelEnabled(selected), label: statusLabel(selected) }}
                     settings={settings}
                     setSettings={setSettings}
                     saved={saved}
@@ -381,6 +405,7 @@ export function SettingsPage() {
                     feedback={feedback}
                     onSave={saveCurrent}
                     onTest={testCurrent}
+                    onCommit={commitSettings}
                     onCatalog={commitCatalog}
                   />
                 )}
@@ -471,6 +496,7 @@ function ChannelPanel({
   feedback,
   onSave,
   onTest,
+  onCommit,
   onCatalog,
 }: {
   selected: Channel;
@@ -482,6 +508,7 @@ function ChannelPanel({
   feedback: Feedback;
   onSave: () => void;
   onTest: () => void;
+  onCommit: (settings: ChannelSettingsState) => void;
   onCatalog: (channelId: CloudChannelId, models: CatalogModel[]) => void;
 }) {
   const consoleLink = selected.console;
@@ -507,7 +534,7 @@ function ChannelPanel({
       />
 
       <p className="rounded-xl bg-blue-200/5 px-4 py-2.5 text-sm text-blue-100/90">
-        保存并测试连接，再打开要用的模型。仅浏览画布示例无需配置。
+        {selected.kind === "local" ? "测试连接成功后，打开左侧渠道开关，再启用需要的模型或工作流。" : "填写 API Key 后打开左侧渠道开关，拉取或手动添加模型，再勾选需要的模型。"}
       </p>
       {isCloudChannel(selected.id) ? (
         <>
@@ -542,7 +569,7 @@ function ChannelPanel({
                 <TextInput
                   value={settings.ollama.baseUrl}
                   onChange={(baseUrl) =>
-                    setSettings((prev) => ({ ...prev, ollama: { ...prev.ollama, baseUrl } }))
+                    setSettings((prev) => ({ ...prev, ollama: { ...prev.ollama, baseUrl, enabled: false, lastOkAt: undefined, models: [] } }))
                   }
                   placeholder="http://127.0.0.1:11434"
                 />
@@ -570,6 +597,10 @@ function ChannelPanel({
               <div className="p-2">
                 {settings.ollama.models.map((model) => (
                   <div key={model.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-white/[0.03]">
+                    <Switch label={`启用 ${model.name}`} checked={Boolean(model.enabled)} onChange={() =>
+                      onCommit({ ...settings, ollama: { ...settings.ollama, models: settings.ollama.models.map(item =>
+                        item.id === model.id ? { ...item, enabled: !item.enabled } : item) } })
+                    } />
                     <div className="min-w-0 flex-1 truncate text-sm text-zinc-100">{model.name}</div>
                     <div className="shrink-0 text-xs text-zinc-500">
                       {[model.family, model.parameterSize, formatOllamaSize(model.size)].filter(Boolean).join(" · ")}
@@ -582,6 +613,7 @@ function ChannelPanel({
         </>
       ) : selected.id === "comfyui" ? (
         <ComfyuiChannelPanel
+          onCommit={onCommit}
           settings={settings}
           setSettings={setSettings}
           saved={saved}
@@ -726,6 +758,12 @@ const CHANNEL_NOTES: Record<CloudChannelId, ReactNode> = {
       在 Google AI Studio 创建 API Key。生图走 <code>generateContent</code> 同步返回；视频走 Gemini Omni 的{" "}
       <code>POST /v1beta/interactions</code> 后台任务，完成后由本地代理取回视频再交给页面，密钥不会出现在链接里。
       本地代理在服务端直连 Google，国内网络需要给 Node 配置代理。
+    </>
+  ),
+  openai: (
+    <>
+      使用 OpenAI 平台的 API Key，默认地址为 <code>https://api.openai.com/v1</code>。
+      拉取账户可见的模型或手动添加模型 ID，确认用途和协议后按需启用。
     </>
   ),
   openrouter: (

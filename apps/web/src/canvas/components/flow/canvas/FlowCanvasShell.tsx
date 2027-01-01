@@ -1,5 +1,6 @@
 "use client";
 
+import { useGroupRunController } from "@canvas/hooks/flow/useGroupRunController";
 import { useTranslations } from "next-intl";
 import React, {
   useMemo,
@@ -1321,6 +1322,7 @@ export function FlowCanvasShell() {
 
   const [activeTitleTagId, setActiveTitleTagId] = useState<string | null>(null);
   const stageNodes = useMemo(() => stripTitleTagLit(canvasNodes), [canvasNodes]);
+  const groupRunController = useGroupRunController({ nodes: stageNodes, edges, isReadOnly: !canEditFlow, projectId });
   useEffect(() => {
     setNodes((current) => {
       const next = stripTitleTagLit(current);
@@ -1645,6 +1647,7 @@ export function FlowCanvasShell() {
         }
         onMultiSelectHandlePointerDown={multiSelectHandle.handlePointerDown}
         stageProps={{
+          groupRunController,
           initialViewport: projectData?.project.viewport,
           reactFlowWrapperRef,
           nodes: stageNodes,
@@ -1772,6 +1775,10 @@ export function FlowCanvasShell() {
       />
 
       <CanvasAgentPanel
+        runner={groupRunController}
+        getEdges={getEdges}
+        canEdit={canEditFlow}
+        dispatchCommands={dispatchCommandsStable}
         canvasId={projectId}
         getNodes={getNodes}
         getViewport={getViewport}

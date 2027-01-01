@@ -18,6 +18,7 @@ export type MentionInsert = {
 };
 
 export type AgentEditorHandle = {
+  appendPrompt: (text: string) => void;
   insertSkill: (name: string, title: string) => void;
   insertMention: (item: MentionInsert) => void;
   insertMentions: (items: MentionInsert[]) => void;
@@ -453,6 +454,14 @@ export const AgentEditor = forwardRef<AgentEditorHandle, AgentEditorProps>(funct
   useImperativeHandle(
     ref,
     () => ({
+      appendPrompt: (text) => {
+        const root = surfaceRef.current;
+        if (!root) return;
+        appendText(root, (root.textContent ? " " : "") + text);
+        savedRange.current = null;
+        focusEditor(root, null);
+        emit();
+      },
       insertSkill,
       insertMention: (item) => insertMentions([item]),
       insertMentions,

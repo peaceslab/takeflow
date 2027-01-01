@@ -1,8 +1,24 @@
 "use client";
 
-import { bindCanvasTools, type CanvasToolsT } from "@canvas/lib/flow/canvasToolsI18n";
+import {
+  checkAgentOutput,
+  type OutputCheck,
+} from "@canvas/lib/flow/checkAgentOutput";
+import { createUuid } from "@canvas/lib/id";
+import { planAgentRun, type RunTarget } from "@canvas/lib/flow/agentRun";
+import {
+  bindCanvasTools,
+  type CanvasToolsT,
+} from "@canvas/lib/flow/canvasToolsI18n";
 
-import { useLayoutEffect, useMemo, useCallback, useEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import type { Edge, Node } from "@xyflow/react";
 import { toast } from "sonner";
@@ -32,6 +48,18 @@ function localizedGroupRunCountLine(count: number, t: CanvasToolsT): string {
   return t("groupRun.count", { count });
 }
 
+export type AgentRunReport = {
+  id: string;
+  checks: Record<string, OutputCheck>;
+  checking: string[];
+  groupId: string;
+  stages: string[][];
+  terminal: Record<string, GroupRunTerminalStatus>;
+  cancelled: boolean;
+  settled: boolean;
+  running: string[];
+  projectId: string;
+};
 export type GroupRunView = {
   groupId: string;
   completed: number;
@@ -52,6 +80,11 @@ type ConfirmState = {
 };
 
 type ActiveGroupRun = {
+  id: string;
+  checks: Record<string, OutputCheck>;
+  checking: string[];
+  stages?: string[][];
+  probe: AbortController;
   groupId: string;
   submitIds: string[];
   waitingIds: string[];
@@ -93,13 +126,18 @@ export function useGroupRunController({
   nodes,
   edges,
   isReadOnly,
+  projectId,
 }: {
+  projectId: string;
   nodes: Node[];
   edges: Edge[];
   isReadOnly: boolean;
 }) {
   const canvasMessages = useTranslations("canvasTools");
-  const tTools = useMemo(() => bindCanvasTools(canvasMessages), [canvasMessages]);
+  const tTools = useMemo(
+    () => bindCanvasTools(canvasMessages),
+    [canvasMessages],
+  );
 
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
@@ -122,8 +160,11 @@ export function useGroupRunController({
   }, [confirm]);
 
   const toView = (active: ActiveGroupRun): GroupRunView => {
-    const completed = active.submitIds.filter((id) => active.terminal[id]).length;
-    const unfinished = (ids: string[]) => ids.filter((id) => !active.terminal[id]);
+    const completed = active.submitIds.filter(
+      (id) => active.terminal[id],
+    ).length;
+    const unfinished = (ids: string[]) =>
+      ids.filter((id) => !active.terminal[id]);
     const submitted = new Set(active.submittedIds);
     const submitting = new Set(active.submittingIds);
     return {
@@ -137,25 +178,51 @@ export function useGroupRunController({
         ...active.waitingIds,
       ]),
       standbyNodeIds: unfinished(
-        active.submitIds.filter((id) => !submitted.has(id) && !submitting.has(id)),
+        active.submitIds.filter(
+          (id) => !submitted.has(id) && !submitting.has(id),
+        ),
       ),
     };
   };
 
+  const [report, setReport] = useState<AgentRunReport>();
+  const reportRun = useCallback(
+    (run: ActiveGroupRun) => {
+      if (!run.stages) return;
+      setReport({
+        checks: { ...run.checks },
+        checking: run.checking,
+        id: run.id,
+        projectId,
+        groupId: run.groupId,
+        stages: run.stages,
+        terminal: { ...run.terminal },
+        settled: run.settled,
+        cancelled: run.cancelled || run.creditStopped,
+        running: toView(run).runningNodeIds,
+      });
+    },
+    [projectId],
+  );
   const publish = useCallback(() => {
-    const active = [...runsRef.current.values()].filter(run => !run.settled);
+    const active = [...runsRef.current.values()].filter((run) => !run.settled);
+    active.forEach(reportRun);
     setGroupRuns(active.map(toView));
     setWatchIds(collectGroupRunWatchIds(active));
-  }, []);
+  }, [reportRun]);
 
   const finish = useCallback(
     (active: ActiveGroupRun) => {
       if (active.settled) return;
       active.settled = true;
+      reportRun(active);
       runsRef.current.delete(active.groupId);
       publish();
       if (active.cancelled || active.creditStopped) return;
-      const { success, failed, skipped } = summarizeGroupRun(active.submitIds, active.terminal);
+      const { success, failed, skipped } = summarizeGroupRun(
+        active.submitIds,
+        active.terminal,
+      );
       if (failed === 0 && skipped === 0) {
         toast.success(t("done"));
         return;
@@ -170,7 +237,7 @@ export function useGroupRunController({
         description: draftFinalBlocked ? t("draftFinalManual") : undefined,
       });
     },
-    [publish, t],
+    [publish, reportRun, t],
   );
 
   const advance = useCallback(
@@ -192,6 +259,46 @@ export function useGroupRunController({
         cancelled: active.cancelled,
         creditStopped: active.creditStopped,
       });
+      // Validate a newly completed output before downstream tasks can consume it.
+      // Re-evaluate after awaiting probes: the user may have cancelled in between.
+      if (active.stages) {
+        const toCheck = active.submittedIds
+          .filter((id) => {
+            if (active.terminal[id]) return false;
+            const node = nodesRef.current.find((n) => n.id === id);
+            return (
+              evaluation.terminal[id] === "succeeded" ||
+              (node?.data.status === "completed" &&
+                nodeFingerprint(node) !== active.submitBaseline[id])
+            );
+          })
+          .slice(0, 3);
+        if (toCheck.length) {
+          active.checking = toCheck;
+          publish();
+          await Promise.all(
+            toCheck.map(async (id) => {
+              const node = nodesRef.current.find((n) => n.id === id);
+              if (!node) return;
+              const fingerprint = nodeFingerprint(node);
+              const check = await checkAgentOutput(
+                node,
+                active.probe.signal,
+              ).catch(() => ({ ok: false, message: "无法读取结果" }));
+              if (
+                active.settled ||
+                nodeFingerprint(nodesRef.current.find((n) => n.id === id)) !==
+                  fingerprint
+              )
+                return;
+              active.checks[id] = check;
+              active.terminal[id] = check.ok ? "succeeded" : "failed";
+            }),
+          );
+          active.checking = [];
+          return !active.settled;
+        }
+      }
       active.terminal = evaluation.terminal;
       publish();
       if (evaluation.finished) {
@@ -222,6 +329,7 @@ export function useGroupRunController({
             outcome = { status: "skipped" };
           } else {
             active.submittingIds.push(id);
+            if (active.stages) publish();
             try {
               outcome = await draft.submit();
             } catch (error) {
@@ -238,7 +346,9 @@ export function useGroupRunController({
       for (const item of outcomes) {
         if (!item) continue;
         const { id, outcome } = item;
-        active.submittingIds = active.submittingIds.filter((itemId) => itemId !== id);
+        active.submittingIds = active.submittingIds.filter(
+          (itemId) => itemId !== id,
+        );
         if (outcome.status === "submitted") active.submittedIds.push(id);
         else if (outcome.status === "insufficient-credits") {
           active.terminal[id] = "failed";
@@ -274,11 +384,20 @@ export function useGroupRunController({
     pumpingRef.current = true;
     try {
       let guard = 0;
-      while (guard < 30) {
+      // Each round submits, verifies, or settles at least one node.
+      const limit = [...runsRef.current.values()].reduce(
+        (sum, run) => sum + run.submitIds.length * 2 + 1,
+        1,
+      );
+      while (guard < limit) {
         guard += 1;
-        const actives = [...runsRef.current.values()].filter((run) => !run.settled);
+        const actives = [...runsRef.current.values()].filter(
+          (run) => !run.settled,
+        );
         if (actives.length === 0) return;
-        const progressed = await Promise.all(actives.map((active) => advance(active)));
+        const progressed = await Promise.all(
+          actives.map((active) => advance(active)),
+        );
         if (!progressed.some(Boolean)) return;
       }
     } finally {
@@ -323,7 +442,12 @@ export function useGroupRunController({
         if (run.settled) continue;
         owned.push(...run.submitIds, ...run.waitingIds);
       }
-      if (groupRunMemberOverlap(owned, collectGroupDescendantIds(runNodes, groupId))) {
+      if (
+        groupRunMemberOverlap(
+          owned,
+          collectGroupDescendantIds(runNodes, groupId),
+        )
+      ) {
         toast(tTools("toast.groupRunning"));
         return;
       }
@@ -333,7 +457,11 @@ export function useGroupRunController({
       }));
       const built = buildGroupRunPlan(runNodes, runEdges, groupId);
       if (!built.ok) {
-        toast(built.reason === "cycle" ? tTools("toast.groupCycle") : tTools("toast.groupEmpty"));
+        toast(
+          built.reason === "cycle"
+            ? tTools("toast.groupCycle")
+            : tTools("toast.groupEmpty"),
+        );
         return;
       }
       if (built.plan.submitIds.length === 0) {
@@ -342,7 +470,10 @@ export function useGroupRunController({
       }
       setConfirm({
         groupId,
-        countLine: localizedGroupRunCountLine(built.plan.submitIds.length, tTools),
+        countLine: localizedGroupRunCountLine(
+          built.plan.submitIds.length,
+          tTools,
+        ),
         submitIds: built.plan.submitIds,
         waitingIds: built.plan.waitingIds,
         edges: freezeGroupRunIncomingEdges(runNodes, runEdges, built.plan),
@@ -360,29 +491,54 @@ export function useGroupRunController({
     [cancelActive],
   );
 
+  const begin = useCallback(
+    (
+      pending: Pick<
+        ConfirmState,
+        "groupId" | "submitIds" | "waitingIds" | "edges"
+      > & { stages?: string[][] },
+    ) => {
+      if (isReadOnly || runsRef.current.has(pending.groupId)) return;
+      const active: ActiveGroupRun = {
+        probe: new AbortController(),
+        checks: {},
+        checking: [],
+        id: createUuid(),
+        stages: pending.stages,
+        groupId: pending.groupId,
+        submitIds: pending.submitIds,
+        waitingIds: pending.waitingIds,
+        edges: pending.edges,
+        terminal: {},
+        submittedIds: [],
+        submittingIds: [],
+        submitBaseline: {},
+        cancelled: false,
+        creditStopped: false,
+        creditToastShown: false,
+        cancelToastShown: false,
+        settled: false,
+      };
+      runsRef.current.set(pending.groupId, active);
+      setConfirm(null);
+      publish();
+    },
+    [publish, isReadOnly],
+  );
+
   const startGroupRun = useCallback(() => {
-    const pending = confirmRef.current;
-    if (!pending) return;
-    if (runsRef.current.has(pending.groupId)) return;
-    const active: ActiveGroupRun = {
-      groupId: pending.groupId,
-      submitIds: pending.submitIds,
-      waitingIds: pending.waitingIds,
-      edges: pending.edges,
-      terminal: {},
-      submittedIds: [],
-      submittingIds: [],
-      submitBaseline: {},
-      cancelled: false,
-      creditStopped: false,
-      creditToastShown: false,
-      cancelToastShown: false,
-      settled: false,
-    };
-    runsRef.current.set(pending.groupId, active);
-    setConfirm(null);
-    publish();
-  }, [publish]);
+    if (confirmRef.current) begin(confirmRef.current);
+  }, [begin]);
+
+  const startAgentRun = useCallback(
+    (target: RunTarget) => {
+      if (isReadOnly) throw Error("当前画布为只读");
+      if (confirmRef.current || runsRef.current.size)
+        throw Error("已有分组正在执行或等待确认");
+      begin(planAgentRun(nodesRef.current, edgesRef.current, target));
+    },
+    [begin, isReadOnly],
+  );
 
   const cancelConfirm = useCallback(() => setConfirm(null), []);
 
@@ -405,12 +561,28 @@ export function useGroupRunController({
       for (const active of runs.values()) {
         active.cancelled = true;
         active.settled = true;
+        active.probe.abort();
       }
       runs.clear();
     };
-  }, []);
+  }, [projectId]);
 
   return {
+    startAgentRun,
+    inspect: (ids: string[]) =>
+      setReport({
+        checks: {},
+        checking: [],
+        id: createUuid(),
+        groupId: "agent-inspect",
+        stages: [ids],
+        terminal: {},
+        settled: true,
+        cancelled: false,
+        running: [],
+        projectId,
+      }),
+    report: report?.projectId === projectId ? report : undefined,
     groupRuns,
     confirm,
     requestGroupRun,

@@ -108,7 +108,7 @@ export function normalizeApproval(value: unknown): AgentApproval | undefined {
 }
 
 export function isAgentStatusText(text: string) {
-  return /^(准备生成|正在生成|正在提交|视频排队|正在思考|正在调用|正在连接|准备调用)/.test(text.trim());
+  return /^(准备生成|正在生成|正在提交|视频排队|正在思考|正在读取画布|正在整理画布修改|正在发起询问|正在分析图片|模型连接中断，正在重试|正在调用|正在连接|准备调用)/.test(text.trim());
 }
 
 export function keepAgentNarrative(original?: string, next?: string) {

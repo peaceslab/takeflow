@@ -17,7 +17,7 @@ export function CustomChannelPanel({
   onDelete: (id: string) => void;
   saved?: boolean;
 }) {
-  const [draft, setDraft] = useState(channel);
+  const draft = channel;
   const [testing, setTesting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const title = draft.name.trim() || "自定义渠道";
@@ -25,7 +25,6 @@ export function CustomChannelPanel({
 
   function commit(next: CustomChannel, persist = true) {
     const cleaned = persist ? { ...next, name: next.name.trim() || "自定义渠道" } : next;
-    setDraft(cleaned);
     onCommit(cleaned, persist);
   }
 
@@ -59,7 +58,7 @@ export function CustomChannelPanel({
       <PanelHeader
         title={title}
         summary="OpenAI 兼容接口，填地址和密钥后拉取模型。"
-        status={{ ready, label: ready ? "已配置" : "未配置" }}
+        status={{ ready: ready && draft.enabled, label: !ready ? "未配置" : draft.enabled ? "已配置" : "已关闭" }}
         actions={
           <Button
             variant="danger"

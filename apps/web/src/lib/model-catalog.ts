@@ -1,7 +1,7 @@
 import { historyOf, type VideoRevision } from "./video-policy";
 import { cleanLimits, resolveVideoSpec, type VideoLimits } from "./video-limits";
 import { MEDIA_PROTOCOLS, type AudioProtocolId, type ImageProtocolId, type VideoProtocolId } from "@/providers/protocols";
-import { CHANNELS, CLOUD_CHANNEL_IDS, channelPresets, isCloudChannel } from "./channels";
+import { CHANNELS, CLOUD_CHANNEL_IDS, isCloudChannel } from "./channels";
 import { COMFYUI_API_KEY } from "./comfyui";
 import { capabilityFromModelMeta, guessCapability, type ModelCapability } from "./model-capability";
 import type { ChannelSettingsState, CloudChannelId, CloudChannelSettings } from "./settings-store";
@@ -9,7 +9,7 @@ import type { ChannelSettingsState, CloudChannelId, CloudChannelSettings } from 
 export type { ModelCapability };
 export { guessCapability };
 export type ModelProtocol = "openai-chat" | AudioProtocolId | ImageProtocolId | VideoProtocolId;
-export type ModelSource = "preset" | "fetched" | "manual";
+export type ModelSource = "fetched" | "manual";
 
 export type CatalogModel = {
   fetchedCapability?: ModelCapability;
@@ -116,18 +116,6 @@ export function defaultProtocol(channelId: string, capability: ModelCapability, 
   return channelId === "manju" ? "media-video" : "openai-video";
 }
 
-function presetModels(channelId: string): CatalogModel[] {
-  return channelPresets(channelId).map((item) => ({
-    id: item.id,
-    name: item.name,
-    capability: item.capability,
-    protocol: defaultProtocol(channelId, item.capability, item.id),
-    enabled: true,
-    source: "preset",
-    note: item.note,
-  }));
-}
-
 function isCapability(value: unknown): value is ModelCapability {
   return (
     value === "chat" || value === "image" || value === "video" || value === "audio" || value === "unknown"
@@ -139,7 +127,7 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
   const rec = raw as Partial<CatalogModel>;
   const id = typeof rec.id === "string" ? rec.id.trim() : "";
   if (!id) return null;
-  const source: ModelSource = rec.source === "manual" ? "manual" : rec.source === "preset" ? "preset" : "fetched";
+  const source: ModelSource = rec.source === "manual" ? "manual" : "fetched";
   const capabilityPinned = rec.capabilityPinned === true;
   const fetchedCapability = isCapability(rec.fetchedCapability)?rec.fetchedCapability:undefined;
   const savedCapability = isCapability(rec.capability) ? rec.capability : fallback;
@@ -172,33 +160,20 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
   };
 }
 
-/**
- * 读取渠道保存的模型清单。没有保存过时直接用内置预设；
- * 新版本加入的预设会补进来，用户对预设的启用和用途修改保持不变。
- * 老的自定义渠道只有对话模型，缺少用途时按对话处理。
- */
 export function normalizeCatalog(
   raw: unknown,
   channelId: string,
   fallback: ModelCapability = "chat",
 ): CatalogModel[] {
-  const presets = presetModels(channelId);
-  if (!Array.isArray(raw)) return presets;
+  if (!Array.isArray(raw)) return [];
   const saved = new Map<string, CatalogModel>();
   for (const item of raw) {
-    const model = normalizeModel(item, channelId, fallback);
+    // 旧目录会自动写入预设。保留用户改过用途、协议或规格的条目。
+    if (item?.source === "preset" && !item.capabilityPinned && !item.protocolPinned && !item.videoLimits) continue;
+    const model = normalizeModel(item?.source === "preset" ? { ...item, source: "manual", enabled: false } : item, channelId, fallback);
     if (model && !saved.has(model.id)) saved.set(model.id, model);
   }
-  const presetIds = new Set(presets.map((item) => item.id));
-  const merged = presets.map((preset) => {
-    const own = saved.get(preset.id);
-    return own ? { ...own, source: "preset" as const, note: preset.note } : preset;
-  });
-  for (const model of saved.values()) {
-    if (presetIds.has(model.id)) continue;
-    merged.push(model.source === "preset" ? { ...model, source: "fetched" } : model);
-  }
-  return merged;
+  return [...saved.values()];
 }
 
 export function mergeFetchedModels(
@@ -258,7 +233,7 @@ export function upsertManualModel(existing: CatalogModel[], id: string, name: st
   if (index >= 0) {
     return existing.map((model, itemIndex) =>
       itemIndex === index
-        ? { ...model, name: name.trim() || model.name, enabled: true }
+        ? { ...model, name: name.trim() || model.name }
         : model,
     );
   }
@@ -270,7 +245,7 @@ export function upsertManualModel(existing: CatalogModel[], id: string, name: st
       name: name.trim() || modelId,
       capability,
       protocol: defaultProtocol(channelId, capability, modelId),
-      enabled: true,
+      enabled: false,
       source: "manual" as const,
     },
   ];
@@ -302,6 +277,13 @@ export type CatalogChannel = {
   models: CatalogModel[];
 };
 
+/** 清空连接信息时保留模型配置，关闭渠道及其模型。 */
+export function requireCredentials<T extends Pick<CatalogChannel, "apiKey" | "baseUrl" | "enabled" | "models">>(channel: T): T {
+  if (channel.apiKey.trim() && channel.baseUrl.trim()) return channel;
+  if (!channel.enabled && !channel.models.some(model => model.enabled)) return channel;
+  return { ...channel, enabled: false, models: channel.models.map(model => ({ ...model, enabled: false })) };
+}
+
 export function catalogChannels(settings: ChannelSettingsState): CatalogChannel[] {
   return [
     ...CLOUD_CHANNEL_IDS.map((id) => ({
@@ -309,7 +291,7 @@ export function catalogChannels(settings: ChannelSettingsState): CatalogChannel[
       name: CHANNELS.find((channel) => channel.id === id)?.name || id,
       baseUrl: settings[id].baseUrl,
       apiKey: settings[id].apiKey,
-      ready: Boolean(settings[id].apiKey.trim()),
+      ready: Boolean(settings[id].apiKey.trim() && settings[id].baseUrl.trim()),
       enabled: settings[id].enabled !== false,
       models: settings[id].models,
     })),
@@ -366,9 +348,9 @@ export function modelOptions(settings: ChannelSettingsState, capability: ModelCa
 /** ComfyUI 的每条工作流在设置里管理，这里把它们当成图片 / 视频模型带进模型选择。 */
 function comfyuiOptions(settings: ChannelSettingsState, capability: ModelCapability): ModelOption[] {
   if (capability !== "image" && capability !== "video") return [];
-  if (!settings.comfyui.baseUrl.trim()) return [];
+  if (!settings.comfyui.enabled || !settings.comfyui.baseUrl.trim()) return [];
   return settings.comfyui.workflows
-    .filter((workflow) => workflow.capability === capability && workflow.name.trim() && workflow.json.trim())
+    .filter((workflow) => workflow.enabled && workflow.capability === capability && workflow.name.trim() && workflow.json.trim())
     .map((workflow): ModelOption => ({
       value: selectionValue("comfyui", workflow.id),
       channelId: "comfyui",
@@ -453,6 +435,7 @@ function resolveComfyuiTarget(
 ): { ok: true; target: ModelTarget } | { ok: false; error: string } {
   const workflow = settings.comfyui.workflows.find((item) => item.id === modelId);
   if (!workflow) return { ok: false, error: "这个 ComfyUI 工作流已不存在，请到设置里重新添加。" };
+  if (!settings.comfyui.enabled || !workflow.enabled) return { ok: false, error: "请先启用 ComfyUI 渠道和工作流。" };
   if (!settings.comfyui.baseUrl.trim()) {
     return { ok: false, error: "还没有填写 ComfyUI 地址，请先到设置里填写。" };
   }
@@ -504,30 +487,24 @@ export function updateCatalogModel(
   );
 }
 
-/**
- * 从渠道里删掉一个模型。内置模型每次读取都会重新补回来，删了也会出现，
- * 所以这里直接保留它们，真正的删除只作用于拉取和手填的模型。
- */
 export function removeCatalogModel(
   settings: ChannelSettingsState,
   channelId: string,
   modelId: string,
 ): ChannelSettingsState {
   return mapChannelModels(settings, channelId, (models) =>
-    models.filter((model) => model.id !== modelId || model.source === "preset"),
+    models.filter((model) => model.id !== modelId),
   );
 }
 
-/** 清空所有渠道里拉取和手填的模型，内置模型保留。 */
 export function clearCatalogModels(settings: ChannelSettingsState): ChannelSettingsState {
-  const keepPresets = (models: CatalogModel[]) => models.filter((model) => model.source === "preset");
   const cloud = Object.fromEntries(
-    CLOUD_CHANNEL_IDS.map((id) => [id, { ...settings[id], models: keepPresets(settings[id].models) }]),
+    CLOUD_CHANNEL_IDS.map((id) => [id, { ...settings[id], models: [] as CatalogModel[] }]),
   ) as Record<CloudChannelId, CloudChannelSettings>;
   return {
     ...settings,
     ...cloud,
-    custom: settings.custom.map((channel) => ({ ...channel, models: keepPresets(channel.models) })),
+    custom: settings.custom.map((channel) => ({ ...channel, models: [] })),
   };
 }
 

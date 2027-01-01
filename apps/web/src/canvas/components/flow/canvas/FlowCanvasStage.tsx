@@ -26,7 +26,7 @@ import {
 } from "@canvas/components/ui/context-menu";
 import { FlowProvider } from "@canvas/contexts/FlowContext";
 import { GroupRunConfirmDialog } from "@canvas/components/flow/GroupRunConfirmDialog";
-import { useGroupRunController } from "@canvas/hooks/flow/useGroupRunController";
+import type { useGroupRunController } from "@canvas/hooks/flow/useGroupRunController";
 import { TitleTagHighlightProvider } from "@canvas/components/flow/canvas/titleTagHighlight";
 import {
   readTitleTagColorId,
@@ -84,6 +84,7 @@ function minimapNodeColor(node: Node): string {
 }
 
 export type FlowCanvasStageProps = {
+  groupRunController: ReturnType<typeof useGroupRunController>;
   initialViewport?: { x: number; y: number; zoom: number };
   reactFlowWrapperRef: React.RefObject<HTMLDivElement | null>;
 
@@ -190,6 +191,7 @@ export type FlowCanvasStageProps = {
 };
 
 export function FlowCanvasStage({
+  groupRunController,
   initialViewport,
   reactFlowWrapperRef,
   nodes,
@@ -279,11 +281,6 @@ export function FlowCanvasStage({
   const referencePicking = useReferencePickStore(
     (state) => state.anchorNodeId !== null,
   );
-  const groupRunController = useGroupRunController({
-    nodes,
-    edges,
-    isReadOnly: !canEdit,
-  });
   const readonlyNodesChange = useCallback(
     (changes: NodeChange<Node>[]) => {
       const selectionChanges = changes.filter(

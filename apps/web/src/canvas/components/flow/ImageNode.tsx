@@ -1,3 +1,4 @@
+import { usePromptDraft } from "@canvas/hooks/flow/usePromptDraft";
 import { useMemo, useEffect, useState, memo, useCallback, useRef } from "react";
 import type { NodeProps } from "@xyflow/react";
 import { Position, NodeResizer, useReactFlow } from "@xyflow/react";
@@ -135,9 +136,7 @@ export const ImageNode = memo(function ImageNode({
   const [isAssetMetaDialogOpen, setIsAssetMetaDialogOpen] = useState(false);
 
   // ✅ 使用本地状态存储编辑中的数据（不自动保存）
-  const [localPrompt, setLocalPrompt] = useState(
-    (data?.prompt as string) || "",
-  );
+  const [localPrompt, setLocalPrompt, promptRevision] = usePromptDraft(data?.prompt);
   const [localProvider, setLocalProvider] = useState(
     (data?.provider as string) || "",
   );
@@ -1626,6 +1625,7 @@ export const ImageNode = memo(function ImageNode({
         <NodeOperationPanel
           selected={showSingle}
           prompt={localPrompt}
+          promptSyncToken={promptRevision}
           onPromptChange={setLocalPrompt}
           onPromptBlur={(value) => {
             const trimmed = value.trim();

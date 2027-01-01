@@ -1,3 +1,4 @@
+import { graphSchema } from "@/lib/agent-graph";
 import { NextResponse } from "next/server";
 import { sanitizeUserSkillPayloads } from "@/lib/agent-skills";
 import { sanitizeMcpServerPayloads } from "@/lib/mcp-connect";
@@ -77,6 +78,7 @@ export async function POST(request: Request) {
             mcpServers: sanitizeMcpServerPayloads(body.mcpServers),
             approvalResume,
             canvas: body.canvas === true,
+            graph: body.canvas === true ? graphSchema.safeParse(body.graph).data : undefined,
             abortSignal: request.signal,
           },
           (event) => send(event.type, event),

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { useStore, type Node, type Viewport } from "@xyflow/react";
+import { useStore, type Node } from "@xyflow/react";
 import {
   ArrowUp,
   Minimize2,
@@ -17,9 +17,10 @@ import { AgentApprovalLog, AgentApprovalPicker } from "@/components/agent-approv
 import { AgentInquiryLog, AgentInquiryPicker } from "@/components/agent-inquiry";
 import { AgentEditor, iconForKind, type AgentEditorHandle, type CaretTrigger } from "@/components/agent-editor";
 import { ChatModelGuide, ChatParamsBar } from "@/components/chat-params-bar";
-import { CrescentSpinner } from "@/components/crescent-spinner";
+import { AgentReply, pendingAgentAction } from "@/components/agent-reply";
 import { MessageAttachments } from "@/components/attachment-strip";
-import { MarkdownContent } from "@/components/markdown-content";
+import { RunProgress } from "./RunProgress";
+import { GraphPreview } from "./GraphPreview";
 import { mentionLabelFor, mentionPreviewHtml } from "@/lib/attachments";
 import { loadComposerSkills, USER_SKILLS_CHANGED_EVENT, type ListedSkill } from "@/lib/listed-skills";
 import type { MessageAttachment } from "@/lib/types";
@@ -33,8 +34,7 @@ import { isUploadableAsAsset, uploadFileAndLoadAsset } from "@canvas/lib/assets/
 import type { Asset } from "@canvas/types/asset";
 import { resolveCanvasNodeType } from "@canvas/lib/agent/canvas-node-type";
 import { parseMediaObjects } from "@canvas/lib/result-parser";
-import { useCanvasAgent } from "@canvas/hooks/agent/useCanvasAgent";
-import type { CanvasAction } from "@canvas/lib/flow/flowCanvasCommands";
+import { useCanvasAgent, type CanvasAgentHost } from "@canvas/hooks/agent/useCanvasAgent";
 import {
   AGENT_PANEL_DEFAULT_WIDTH,
   AGENT_PANEL_EDGE_GAP,
@@ -45,13 +45,7 @@ import {
   useAgentPanel,
 } from "./AgentPanelContext";
 
-type Props = {
-  canvasId: string;
-  getNodes: () => Node[];
-  getViewport: () => Viewport;
-  fitView: (options?: { padding?: number; duration?: number; maxZoom?: number }) => void;
-  dispatchCommand: (action: CanvasAction) => void;
-};
+type Props = CanvasAgentHost;
 
 const POPUP_MAX_HEIGHT = 600;
 
@@ -138,11 +132,11 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
     };
   }, []);
   const firstUserMessage = agent.messages.find((item) => item.role === "user")?.content.trim();
-  const pendingInquiry = agent.messages.findLast((item) => item.inquiry?.status === "pending");
-  const pendingApproval = agent.messages.findLast((item) => item.approval?.status === "pending");
+  const { pendingInquiry, pendingApproval } = pendingAgentAction(agent.messages);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [agent.messages]);
+  }, [agent.messages, host.runner.report?.id]);
 
   // 选中的节点以标签形式进到输入框里；取消选中时 AgentEditor 会自己把对应标签删掉。
   useEffect(() => {
@@ -154,7 +148,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
       editor.insertMentions(added.map((item) => ({ id: item.id, label: item.name, kind: item.kind })));
     }
     syncedIdsRef.current = new Set(selectedAttachments.map((item) => item.id));
-  }, [selectedAttachments]);
+  }, [selectedAttachments, agent.ready]);
 
   // 引用进来的素材同样以标签进到输入框，标签编号按整条附件列表算。
   useEffect(() => {
@@ -172,7 +166,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
       );
     }
     syncedAssetIdsRef.current = new Set(assetAttachments.map((item) => item.id));
-  }, [assetAttachments, mentionAttachments]);
+  }, [assetAttachments, mentionAttachments, agent.ready]);
 
   function addAssetAttachment(asset: Asset) {
     const item = assetToAttachment(asset);
@@ -197,7 +191,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
       agent.stop();
       return;
     }
-    if (!draft.trim() && !assetAttachments.length) return;
+    if (!agent.ready || (!draft.trim() && !assetAttachments.length)) return;
     void agent.send(draft, assetAttachments);
     editorRef.current?.clear();
     syncedIdsRef.current = new Set(selectedAttachments.map((item) => item.id));
@@ -348,7 +342,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
         <span className="mr-1 min-w-0 flex-1 truncate font-medium text-zinc-100">{firstUserMessage || "新会话"}</span>
         <button
           type="button"
-          onClick={agent.clear}
+          onClick={() => { agent.graph.dismiss(); agent.clear(); }}
           disabled={agent.busy || !agent.messages.length}
           className={iconButton}
           aria-label="新会话"
@@ -372,8 +366,22 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
 
       <div ref={scrollRef} className="tf-scroll min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {agent.messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-5 px-2 text-center">
-            <p className="text-lg font-medium text-zinc-100">探索更多专业创作模式</p>
+          <div className="flex min-h-full flex-col items-center justify-center gap-5 px-2 py-4 text-center">
+            <p className="text-lg font-medium text-zinc-100">让智能体帮你搭建画布</p>
+            <div className="flex w-full flex-col gap-2 text-left">
+              {[
+                "搭建三镜咖啡广告，每镜连接脚本、图片和视频节点",
+                "将选中节点的提示词改成夜景，保留原有构图",
+                "按依赖关系整理画布布局",
+                "检查画布上的生成结果，列出需要重试的节点",
+                "执行选中的工作流分组，先展示步骤",
+              ].map((prompt) => (
+                <button key={prompt} type="button" disabled={!agent.ready} onClick={() => editorRef.current?.appendPrompt(prompt)}
+                  className="rounded-xl border border-white/10 px-3 py-2 text-left text-sm text-zinc-300 hover:bg-white/5">
+                  {prompt}
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap justify-center gap-2">
               {skills.map((skill) => (
                 <button
@@ -397,18 +405,10 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
               </div>
             ) : (
               <div key={message.id} className="leading-6 text-zinc-300">
-                {message.jobStatus === "processing" ? (
-                  <div className="flex items-center gap-2 text-sm text-zinc-400">
-                    <CrescentSpinner size={16} className="text-zinc-200" />
-                    <span>{message.content || "正在思考…"}</span>
-                  </div>
-                ) : message.content && message.inquiry?.status !== "pending" ? (
-                  message.jobStatus === "failed" ? (
-                    <p className="whitespace-pre-wrap text-red-300">{message.content}</p>
-                  ) : (
-                    <MarkdownContent>{message.content}</MarkdownContent>
-                  )
-                ) : null}
+                <AgentReply message={message} />
+                {agent.graph.proposal?.messageId === message.id && (
+                  <GraphPreview graph={agent.graph} busy={agent.busy} finish={(result) => agent.finishEdit(message.id, result)} />
+                )}
                 {message.inquiry && message.inquiry.status !== "pending" ? (
                   <AgentInquiryLog inquiry={message.inquiry} />
                 ) : null}
@@ -428,6 +428,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
               </div>
             ),
           )}
+          {host.runner.report && <RunProgress key={host.runner.report.id} host={host} report={host.runner.report}/>}
         </div>
       </div>
 
@@ -453,12 +454,10 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
         ) : null}
         <ChatModelGuide className="mb-2" onAction={() => router.push("/?view=settings")} />
         <div className="rounded-2xl border border-white/10 bg-[#1f1f1f] px-3 pt-3 pb-2 transition-colors focus-within:border-white/20">
-          <AgentEditor
+          {agent.ready ? <AgentEditor
             ref={editorRef}
             initialText={draft}
-            placeholder={
-              agent.ready ? "输入想法或脚本，选中画布节点会一起发送，和 Agent 一起创作" : "正在读取设置…"
-            }
+            placeholder="描述工作流或指定要修改的节点，确认预览后应用"
             skills={skills}
             attachments={mentionAttachments}
             onChange={setDraft}
@@ -477,7 +476,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
             renderMentionIcon={mentionIconHtml}
             renderMentionPreview={mentionPreviewHtml}
             mentionChipClass="tf-chip-static tf-chip-canvas"
-          />
+          /> : <p role="status" className="p-2 text-sm text-zinc-400">正在读取设置…</p>}
           <div className="flex items-center gap-2 pt-1">
             <AgentAttachmentMenu
               disabled={!agent.ready}
@@ -501,7 +500,7 @@ function CanvasAgentPanelBody({ open, width, onClose, onExited, ...host }: BodyP
             </button>
           </div>
         </div>
-        <p className="pt-2 text-center text-[11px] text-zinc-600">内容由 AI 生成，仅供参考</p>
+        <p className="pt-2 text-center text-[11px] text-zinc-600">智能体可读取节点标题、内容摘要和连线</p>
       </div>
       {skillMenu === "slash" && caretTrigger?.kind === "skill"
         ? createPortal(

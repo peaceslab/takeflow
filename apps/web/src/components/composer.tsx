@@ -34,7 +34,7 @@ import { ImageDetail } from "./image-detail";
 import { ImageCountPicker, ImageModelGuide, ImageParamsBar } from "./image-params-bar";
 import { videoConstraintError,specForVideoModel,allowedResolutions } from "@/lib/video-models";
 import { VideoModelGuide, VideoParamsBar } from "./video-params-bar";
-import { MarkdownContent } from "./markdown-content";
+import { AgentReply, pendingAgentAction } from "./agent-reply";
 import { MessageMeta } from "./message-meta";
 import {
   allowedAttachmentKinds,
@@ -432,24 +432,7 @@ export function Composer() {
 
   const canSend = studio !== "voice" && Boolean(draft.trim() || attachments.length);
   const videoImageCount = attachments.filter((item) => item.kind === "image").length;
-  const pendingInquiry = [...(activeConversation?.messages || [])]
-    .reverse()
-    .find(
-      (item) =>
-        item.role === "assistant" &&
-        item.inquiry?.status === "pending" &&
-        activeConversation?.messages.at(-1)?.id === item.id,
-    );
-  const pendingApproval = pendingInquiry
-    ? undefined
-    : [...(activeConversation?.messages || [])]
-        .reverse()
-        .find(
-          (item) =>
-            item.role === "assistant" &&
-            item.approval?.status === "pending" &&
-            activeConversation?.messages.at(-1)?.id === item.id,
-        );
+  const { pendingInquiry, pendingApproval } = pendingAgentAction(activeConversation?.messages);
 
   const bar = (
     <div className="relative mx-auto w-full max-w-[1200px]">
@@ -769,6 +752,9 @@ export function Composer() {
             >
               {message.role === "user" ? <MessageAttachments items={message.attachments} /> : null}
               {message.role === "assistant" &&
+              (message.mode === "agent" || (!message.mode && studio === "agent")) ? (
+                <AgentReply message={message} />
+              ) : message.role === "assistant" &&
               message.jobStatus === "processing" &&
               !message.images?.length &&
               !message.videos?.length ? (
@@ -786,11 +772,7 @@ export function Composer() {
                 message.approval?.status === "pending" &&
                 /准备生成图片|正在生成图片/.test(message.content)
               ) ? (
-                message.role === "assistant" &&
-                message.jobStatus !== "failed" &&
-                (message.mode === "agent" || studio === "agent") ? (
-                  <MarkdownContent>{message.content}</MarkdownContent>
-                ) : message.role === "user" ? (
+                message.role === "user" ? (
                   <ComposerTokenText text={message.content} skills={skills} />
                 ) : (
                   <p className="whitespace-pre-wrap">{message.content}</p>

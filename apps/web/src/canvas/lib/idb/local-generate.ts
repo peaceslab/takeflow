@@ -151,7 +151,7 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
       supportedTypes: ["text"],
     })),
     ...settings.ollama.models
-      .filter((model) => model.id.trim())
+      .filter((model) => settings.ollama.enabled && model.enabled && model.id.trim())
       .map((model): ApiProviderInfo => ({
         id: selectionValue("ollama", model.id),
         name: model.name || model.id,
@@ -207,7 +207,8 @@ function resolveTextTarget(provider: unknown) {
   if (!selection) throw new Error("请先在节点里选择模型；模型在「设置 → 渠道」里启用");
   if (selection.channelId !== "ollama") return resolveTarget(provider, "chat");
   const settings = loadChannelSettings();
-  const model = settings.ollama.models.find((item) => item.id === selection.modelId);
+  if (!settings.ollama.enabled) throw new Error("请先启用 Ollama 渠道。");
+  const model = settings.ollama.models.find((item) => item.enabled && item.id === selection.modelId);
   if (!model) throw new Error("这个 Ollama 模型已不在本机列表里，请到设置里重新拉取。");
   if (!settings.ollama.baseUrl.trim()) throw new Error("还没有填写 Ollama 地址，请先到设置里填写。");
   return {

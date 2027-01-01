@@ -80,9 +80,8 @@ export function AllModelsPanel({
     (sum, channel) => sum + channel.models.filter((model) => model.enabled).length,
     0,
   );
-  /** 内置模型每次打开都会补回来，删不掉，全局删除只清掉拉取和手填的模型。 */
   const removableTotal = channels.reduce(
-    (sum, channel) => sum + channel.models.filter((model) => model.source !== "preset").length,
+    (sum, channel) => sum + channel.models.length,
     0,
   );
 
@@ -124,7 +123,7 @@ export function AllModelsPanel({
   function clearAll() {
     if (
       !window.confirm(
-        `确定删除所有渠道里已添加的 ${removableTotal} 个模型？内置模型会保留，此操作不可恢复。`,
+        `确定删除所有渠道里已添加的 ${removableTotal} 个模型？此操作不可恢复。`,
       )
     ) {
       return;
@@ -135,7 +134,7 @@ export function AllModelsPanel({
   return (
     <Section
       title="已添加模型"
-      description={`已启用 ${enabledTotal} / 共 ${counts.all} 个 · 汇总各渠道已添加的模型，可改用途或删除。`}
+      description={`已启用 ${enabledTotal} / 共 ${counts.all} 个 · 仅统计云端和自定义渠道。本地模型在对应渠道管理。`}
       actions={
         <div className="relative w-60">
           <IconSearch className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />

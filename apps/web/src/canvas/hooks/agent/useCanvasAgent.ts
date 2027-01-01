@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Node, Viewport } from "@xyflow/react";
+import type { useGroupRunController } from "@canvas/hooks/flow/useGroupRunController";
+import { useGraphEdit } from "./useGraphEdit";
+import type { Edge, Node, Viewport } from "@xyflow/react";
 import type { AgentApprovalConfirm } from "@/components/agent-approval";
 import { approvalJobs, keepAgentNarrative, type AgentApproval } from "@/lib/agent-approval";
 import { streamAgent, type AgentStreamPatch } from "@/lib/agent-chat";
@@ -38,10 +40,14 @@ type CanvasAgentState = { messages: ConversationMessage[]; chatParams: ChatParam
 type SelectionContext = { note: string; attachments: MessageAttachment[]; sourceIds: string[] };
 
 export type CanvasAgentHost = {
+  runner: ReturnType<typeof useGroupRunController>;
   canvasId: string;
   getNodes: () => Node[];
+  getEdges: () => Edge[];
+  canEdit: boolean;
+  dispatchCommands: (actions: readonly CanvasAction[]) => void;
   getViewport: () => Viewport;
-  fitView: (options?: { padding?: number; duration?: number; maxZoom?: number }) => void;
+  fitView: (options?: { nodes?: {id:string}[]; padding?: number; duration?: number; maxZoom?: number }) => void;
   dispatchCommand: (action: CanvasAction) => void;
 };
 
@@ -216,6 +222,8 @@ export function useCanvasAgent(host: CanvasAgentHost) {
   const sourcesRef = useRef(new Map<string, string[]>());
   const placement = useAgentNodePlacement({ getNodes, getViewport, fitView });
 
+  const graph = useGraphEdit(host, placement);
+  const graphContext = graph.context;
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -256,6 +264,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
     })();
     return () => {
       alive = false;
+      abortRef.current?.abort();
     };
   }, [storageKey]);
 
@@ -345,7 +354,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
     async (text: string, extraAttachments?: MessageAttachment[]) => {
       const content = text.trim();
       const extra = extraAttachments?.length ? extraAttachments : [];
-      if ((!content && !extra.length) || busy || !ready) return;
+      if ((!content && !extra.length) || busy || abortRef.current || !ready) return;
       const abort = new AbortController();
       abortRef.current = abort;
       setBusy(true);
@@ -381,7 +390,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
           (patch) => applyPatch(assistantId, undefined, patch, "processing"),
           undefined,
           loadGenerateVideoParams(),
-          { onText: (note) => addTextNode(assistantId, note) },
+          { ...graphContext(assistantId), onText: (note) => addTextNode(assistantId, note) },
           abort.signal,
         );
         applyPatch(
@@ -402,7 +411,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
         setBusy(false);
       }
     },
-    [addTextNode, applyPatch, busy, commit, getNodes, ready],
+    [graphContext, addTextNode, applyPatch, busy, commit, getNodes, ready],
   );
 
   const stop = useCallback(() => {
@@ -512,7 +521,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
             duration: video ? videoParams.duration : undefined,
           },
           videoParams,
-          { onText: (note) => addTextNode(messageId, note) },
+          { ...graphContext(messageId), onText: (note) => addTextNode(messageId, note) },
           abort.signal,
         );
         applyPatch(
@@ -542,7 +551,7 @@ export function useCanvasAgent(host: CanvasAgentHost) {
         setBusy(false);
       }
     },
-    [addTextNode, applyPatch, patchMessage],
+    [graphContext, addTextNode, applyPatch, patchMessage],
   );
 
   const clear = useCallback(() => {
@@ -551,6 +560,11 @@ export function useCanvasAgent(host: CanvasAgentHost) {
   }, [commit]);
 
   return {
+    graph,
+    finishEdit: (id: string, result: string) => {
+      graph.dismiss();
+      patchMessage(id, { content: result });
+    },
     ready,
     busy,
     messages,

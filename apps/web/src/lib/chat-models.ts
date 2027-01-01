@@ -46,6 +46,7 @@ export function chatMenuItems(settings: ChannelSettingsState, ollamaModels: Olla
     channelName: option.channelName,
   }));
   for (const model of ollamaModels) {
+    if (!settings.ollama.enabled || !model.enabled) continue;
     items.push({
       id: selectionValue("ollama", model.id),
       channel: "ollama",
