@@ -1,3 +1,5 @@
+import { MEDIA_PROTOCOLS } from "@/providers/protocols";
+import { declaredProtocols } from "./model-routing";
 import { capabilityFromModelMeta } from "./model-capability";
 import { cleanLimits } from "./video-limits";
 import { requireCredentials, normalizeCatalog, type CatalogModel } from "./model-catalog";
@@ -69,7 +71,7 @@ function cleanName(value: unknown) {
 export { splitOpenAIBase } from "./upstream";
 
 /** /models 返回里可用来定用途的字段，取值不确定时留空，交给名字猜测。 */
-export type FetchedChannelModel = { id: string; voices?: string[]; type?: string; name?: string; videoCatalog?: import("./video-limits").VideoLimits };
+export type FetchedChannelModel = { id: string; protocolHints?: CatalogModel["protocolHints"]; voices?: string[]; type?: string; name?: string; videoCatalog?: import("./video-limits").VideoLimits };
 
 function readModelType(item: unknown): string | undefined {
   if (!item || typeof item !== "object") return undefined;
@@ -105,12 +107,14 @@ export function parseOpenAIModels(data: unknown): FetchedChannelModel[] {
     )?.trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    const type = readModelType(item);
+    const protocolHints = declaredProtocols(row);
+    const implied = protocolHints?.length === 1 ? MEDIA_PROTOCOLS.find(item => item.id === protocolHints[0])?.capability : undefined;
+    const type = readModelType(item) ?? implied;
     const title = [row.display_name, row.displayName, row.name, row.title].find((value): value is string => typeof value === "string" && !!value.trim());
     const duration = row.supported_durations ?? row.durations ?? (row.fixed_duration != null ? [row.fixed_duration] : undefined);
     const resolutions = row.supported_resolutions ?? row.resolutions ?? (row.fixed_resolution != null ? [row.fixed_resolution] : undefined);
     const videoCatalog = cleanLimits({maxImages:row.max_reference_images,maxVideos:row.max_reference_videos,maxAudios:row.max_reference_audios,sound:row.supports_sound,byResolution:row.by_resolution,resolutions, durations:Array.isArray(duration)?duration.map(value=>typeof value==="string" ? Number(value.replace(/s$/i,"")) : value):undefined, billing:row.billing_unit==="per_request"?"request":row.billing_unit==="per_second"?"second":row.billing_unit});
-    models.push({id,...(type ? {type} : {}),...(title ? {name:title.trim()} : {}),...(Object.keys(videoCatalog).length ? {videoCatalog} : {})});
+    models.push({id,...(protocolHints ? {protocolHints} : {}),...(type ? {type} : {}),...(title ? {name:title.trim()} : {}),...(Object.keys(videoCatalog).length ? {videoCatalog} : {})});
   }
   return models.sort((a, b) => a.id.localeCompare(b.id));
 }

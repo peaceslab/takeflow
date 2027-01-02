@@ -1,5 +1,7 @@
 "use client";
 
+import { automaticProtocol } from "@/lib/model-routing";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -196,11 +198,12 @@ export function AllModelsPanel({
                 <ModelRow
                   key={model.id}
                   model={model}
+                  channelId={channel.id}
                   onToggle={() => onPatchModel(channel.id, model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                   onCapability={(next) =>
                     onPatchModel(channel.id, model.id, (item) => setModelCapability(item, next, channel.id))
                   }
-                  onProtocol={(next) => onPatchModel(channel.id, model.id, (item) => setModelProtocol(item, next))}
+                  onProtocol={(next) => onPatchModel(channel.id, model.id, (item) => next ? setModelProtocol(item, next) : automaticProtocol(item, channel.id))}
                   onRemove={() => onRemoveModel(channel.id, model.id)}
                 />
               ))}
@@ -214,11 +217,12 @@ export function AllModelsPanel({
                 <ModelRow
                   key={model.id}
                   model={model}
+                  channelId={channel.id}
                   onToggle={() => onPatchModel(channel.id, model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                   onCapability={(next) =>
                     onPatchModel(channel.id, model.id, (item) => setModelCapability(item, next, channel.id))
                   }
-                  onProtocol={(next) => onPatchModel(channel.id, model.id, (item) => setModelProtocol(item, next))}
+                  onProtocol={(next) => onPatchModel(channel.id, model.id, (item) => next ? setModelProtocol(item, next) : automaticProtocol(item, channel.id))}
                   onRemove={() => onRemoveModel(channel.id, model.id)}
                 />
               ))}

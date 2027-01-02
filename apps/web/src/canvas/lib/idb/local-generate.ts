@@ -11,18 +11,15 @@ import {
   catalogModelName,
   findCatalogModel,
   protocolsFor,
-  MODEL_PROTOCOLS,
   modelOptions,
   parseSelection,
   resolveModelTarget,
   selectionValue,
-  setModelProtocol,
-  updateCatalogModel,
   type ModelCapability,
   type ModelProtocol,
   type ModelTarget,
 } from "@/lib/model-catalog";
-import { hydrateChannelSettings, loadChannelSettings, saveChannelSettings } from "@/lib/settings-store";
+import { hydrateChannelSettings, loadChannelSettings } from "@/lib/settings-store";
 import {
   clampVideoParams,
   videoConstraintError,
@@ -75,7 +72,7 @@ export function localTaskStatus(id: string): LocalTask {
       type: "image",
       prompt: "",
       status: "failed",
-      error: "页面刷新后生成任务已中断，请重新生成",
+      error: "未收到渠道任务号，无法确认是否已扣费，请先核对渠道记录。",
       createdAt: new Date(0).toISOString(),
       updatedAt: new Date().toISOString(),
     }
@@ -306,6 +303,9 @@ type ResumeMeta = {
   provider: string;
   nodeId?: string;
   upstreamTaskId?: string;
+  protocol?: ModelProtocol;
+  endpointHash?: string;
+  partialImages?: string[];
   imageCount?: number;
   inputImages?: string[];
   voice?: string;
@@ -347,20 +347,6 @@ async function finish(taskId: string, kind: GenerationRecord["kind"], urls: stri
   await remember(taskId);
 }
 
-/** 协议自动降级成功后，把真的能用的协议写回这个模型，下次提交直接用它。 */
-async function rememberProtocol(taskId: string, protocol?: string) {
-  if (!protocol || !MODEL_PROTOCOLS.some((item) => item.id === protocol)) return;
-  const selection = parseSelection(resumeMeta.get(taskId)?.provider || "");
-  if (!selection) return;
-  const settings = loadChannelSettings();
-  const { model } = findCatalogModel(settings, selection.channelId, selection.modelId);
-  if (!model || model.protocol === protocol) return;
-  const next = updateCatalogModel(settings, selection.channelId, selection.modelId, (item) =>
-    setModelProtocol(item, protocol as ModelProtocol),
-  );
-  await saveChannelSettings(next);
-}
-
 function optionalString(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
@@ -400,6 +386,7 @@ function sleep(ms: number) {
 
 type JobView = {
   ok?: boolean;
+  resume?: boolean;
   status?: "processing" | "completed" | "failed";
   upstreamTaskId?: string;
   protocol?: string;
@@ -443,6 +430,9 @@ async function hydrateGenerationTasks() {
       provider: saved.provider,
       nodeId: saved.nodeId || saved.history?.nodeId,
       upstreamTaskId: saved.upstreamTaskId,
+      endpointHash: saved.endpointHash,
+      protocol: saved.protocol,
+      partialImages: saved.partialImages,
       imageCount: saved.imageCount,
       history: saved.history,
     });
@@ -490,6 +480,13 @@ async function followJob(taskId: string) {
   }
 }
 
+// Keep the original route, never copy credentials or full URLs into the task history.
+async function jobRoute(target: ModelTarget) {
+  const bytes = new TextEncoder().encode(target.baseUrl.trim().replace(/\/+$/, ""));
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return { protocol: target.protocol, endpointHash: Array.from(new Uint8Array(hash)).join("-") };
+}
+
 async function pollJob(taskId: string) {
   let missing = 0;
   for (let attempt = 0; attempt < 600; attempt += 1) {
@@ -503,7 +500,7 @@ async function pollJob(taskId: string) {
       continue;
     }
     // 刷新可能赶在服务端收下任务之前。连续找不到再改走上游任务号。
-    if (response.status === 404) {
+    if (response.status === 404 || response.status >= 500) {
       missing += 1;
       if (missing >= 8) return resumeFromUpstream(taskId);
       await sleep(2000);
@@ -512,15 +509,21 @@ async function pollJob(taskId: string) {
     missing = 0;
     const job = (await response.json().catch(() => null)) as JobView | null;
     const meta = resumeMeta.get(taskId);
-    if (job?.upstreamTaskId && meta && meta.upstreamTaskId !== job.upstreamTaskId) {
-      meta.upstreamTaskId = job.upstreamTaskId;
-      await remember(taskId);
+    if (meta && job?.status === "processing" && (job.upstreamTaskId || job.images?.length)) {
+      const changed = meta.upstreamTaskId !== job.upstreamTaskId || meta.partialImages?.length !== job.images?.length;
+      if (changed || job.resume) {
+        meta.upstreamTaskId = job.upstreamTaskId;
+        meta.partialImages = job.images;
+        const protocol = protocolsFor(task.type).find(item => item.id === job.protocol);
+        if (protocol) meta.protocol = protocol.id;
+        await remember(taskId);
+      }
+      if (job.resume) return resumeFromUpstream(taskId);
     }
     if (job?.status === "completed") {
       const urls = job.images?.length ? job.images : job.videos?.length ? job.videos : job.audio ? [job.audio] : [];
       if (!urls.length) return fail(taskId, "渠道没有返回结果");
       await finish(taskId, task.type, urls);
-      await rememberProtocol(taskId, job.protocol);
       return;
     }
     if (job?.status === "failed") return fail(taskId, job.error || "生成失败");
@@ -533,11 +536,17 @@ async function resumeFromUpstream(taskId: string) {
   const task = tasks.get(taskId);
   const meta = resumeMeta.get(taskId);
   if (!isMediaTask(task)) {
-    return fail(taskId, "页面刷新后生成任务已中断，请重新生成");
+    return fail(taskId, "未收到渠道任务号，无法确认是否已扣费，请先核对渠道记录。");
   }
   try {
     await hydrateChannelSettings();
     const { target } = resolveTarget(meta?.provider, task.type);
+    if (meta?.endpointHash && meta.endpointHash !== (await jobRoute(target)).endpointHash) {
+      return fail(taskId, "渠道地址已更改，已停止查询。请在原渠道核对任务记录。");
+    }
+    if (meta?.protocol && protocolsFor(task.type).some(item => item.id === meta.protocol)) {
+      target.protocol = meta.protocol;
+    }
     if (task.type === "audio") {
       if (meta?.upstreamTaskId) {
         const waited = await waitAudio(target, meta.upstreamTaskId);
@@ -548,7 +557,8 @@ async function resumeFromUpstream(taskId: string) {
       return fail(taskId, "无法确认语音任务状态，请核对渠道记录后手动重试");
     }
     if (!meta?.upstreamTaskId) {
-      return fail(taskId, "页面刷新后生成任务已中断，请重新生成");
+      if (task.type === "image" && meta?.partialImages?.length) return finish(taskId, "image", meta.partialImages);
+      return fail(taskId, "未收到渠道任务号，无法确认是否已扣费，请先核对渠道记录。");
     }
     if (task.type === "video") {
       const waited = await waitVideo(target, meta.upstreamTaskId);
@@ -557,8 +567,9 @@ async function resumeFromUpstream(taskId: string) {
       return;
     }
     const waited = await waitImage(target, meta.upstreamTaskId, undefined, meta.imageCount || 1);
-    if (!waited.ok || !waited.images?.length) return fail(taskId, waited.error);
-    await finish(taskId, "image", waited.images);
+    const images = [...(meta.partialImages ?? []), ...(waited.images ?? [])];
+    if (!images.length) return fail(taskId, waited.error);
+    await finish(taskId, "image", images);
   } catch (error) {
     fail(taskId, error instanceof Error ? error.message : "生成失败");
   }
@@ -569,7 +580,9 @@ async function acceptJob(path: string, body: Record<string, unknown>, taskId: st
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, jobId: taskId }),
-  });
+  }).catch(() => null);
+  // A connection loss can happen after acceptance. Follow the existing ID only.
+  if (!response) return;
   const data = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
   if (!response.ok || !data?.ok) throw new Error(data?.error || "提交生成任务失败");
 }
@@ -877,6 +890,7 @@ export async function submitLocalImage(body: Record<string, unknown>) {
   resumeMeta.set(task.id, {
     provider: String(body.provider || ""),
     nodeId: history.nodeId,
+    ...await jobRoute(target),
     imageCount: params.count,
     history,
   });
@@ -965,7 +979,7 @@ export async function submitLocalVideo(body: Record<string, unknown>) {
     },
   };
   const task = createTask("video", prompt, history, body.taskId);
-  resumeMeta.set(task.id, { provider: String(body.provider || ""), nodeId: history.nodeId, history });
+  resumeMeta.set(task.id, { ...await jobRoute(target), provider: String(body.provider || ""), nodeId: history.nodeId, history });
   update(task.id, { status: "processing" });
   await remember(task.id);
   void runVideo(
@@ -1047,7 +1061,7 @@ export async function submitLocalAudio(body: Record<string, unknown>) {
     params: { ...base.params, source: "canvas" },
   };
   const task = createTask("audio", prompt, history, body.taskId);
-  resumeMeta.set(task.id, { provider: String(body.provider || ""), nodeId: history.nodeId, voice, history });
+  resumeMeta.set(task.id, { ...await jobRoute(target), provider: String(body.provider || ""), nodeId: history.nodeId, voice, history });
   update(task.id, { status: "processing" });
   await remember(task.id);
   void runAudio(task.id, target, model, prompt, voice);

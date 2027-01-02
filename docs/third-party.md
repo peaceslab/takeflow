@@ -8,8 +8,8 @@
 | [@playwright/test](https://www.npmjs.com/package/@playwright/test/v/1.66.1) | 1.66.1 | Apache-2.0 | 开发 / 测试 |
 | [esbuild](https://www.npmjs.com/package/esbuild/v/0.25.12) | 0.25.12 | MIT | 开发 / 测试 |
 | [prettier](https://www.npmjs.com/package/prettier/v/3.10.3) | 3.10.3 | MIT | 开发 / 测试 |
-| [@ai-sdk/mcp](https://www.npmjs.com/package/@ai-sdk/mcp/v/2.0.120) | 2.0.120 | Apache-2.0 | 运行 |
-| [@ai-sdk/openai-compatible](https://www.npmjs.com/package/@ai-sdk/openai-compatible/v/3.0.75) | 3.0.75 | Apache-2.0 | 运行 |
+| [@ai-sdk/mcp](https://www.npmjs.com/package/@ai-sdk/mcp/v/2.0.122) | 2.0.122 | Apache-2.0 | 运行 |
+| [@ai-sdk/openai-compatible](https://www.npmjs.com/package/@ai-sdk/openai-compatible/v/3.0.112) | 3.0.112 | Apache-2.0 | 运行 |
 | [@dagrejs/dagre](https://www.npmjs.com/package/@dagrejs/dagre/v/3.0.0) | 3.0.0 | MIT | 运行 |
 | [@dnd-kit/core](https://www.npmjs.com/package/@dnd-kit/core/v/6.3.1) | 6.3.1 | MIT | 运行 |
 | [@dnd-kit/sortable](https://www.npmjs.com/package/@dnd-kit/sortable/v/10.0.0) | 10.0.0 | MIT | 运行 |
@@ -41,7 +41,7 @@
 | [@wavesurfer/react](https://www.npmjs.com/package/@wavesurfer/react/v/1.0.12) | 1.0.12 | BSD-3-Clause | 运行 |
 | [@xyflow/react](https://www.npmjs.com/package/@xyflow/react/v/12.10.0) | 12.10.0 | MIT | 运行 |
 | [@xyflow/system](https://www.npmjs.com/package/@xyflow/system/v/0.0.74) | 0.0.74 | MIT | 运行 |
-| [ai](https://www.npmjs.com/package/ai/v/7.0.148) | 7.0.148 | Apache-2.0 | 运行 |
+| [ai](https://www.npmjs.com/package/ai/v/7.1.23) | 7.1.23 | Apache-2.0 | 运行 |
 | [class-variance-authority](https://www.npmjs.com/package/class-variance-authority/v/0.7.1) | 0.7.1 | Apache-2.0 | 运行 |
 | [clsx](https://www.npmjs.com/package/clsx/v/2.1.1) | 2.1.1 | MIT | 运行 |
 | [cmdk](https://www.npmjs.com/package/cmdk/v/1.1.1) | 1.1.1 | MIT | 运行 |

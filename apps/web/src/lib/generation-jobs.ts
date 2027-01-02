@@ -12,7 +12,8 @@ export type PublicGenerationJob = {
   id: string;
   status: "processing" | "completed" | "failed";
   upstreamTaskId?: string;
-  /** 实际提交成功的协议；协议自动降级后才会带上，用于写回模型记忆。 */
+  /** 只用于恢复原任务，不能写回用户的协议选择。 */
+  resume?: boolean;
   protocol?: string;
   images?: string[];
   videos?: string[];
@@ -59,17 +60,19 @@ export async function readGenerationJob(id: string) {
   if (live) return live;
   const saved = await loadGenerationJob(id);
   if (!saved) return null;
-  if (saved.status === "completed" || saved.status === "failed") {
-    return saved;
-  }
+  if (saved.status !== "processing") return saved;
+  // A fresh process has no polling loop. Return the receipt so the browser can
+  // resume with its own credentials. Never recreate a chargeable request.
+  if (saved.upstreamTaskId) return { ...saved, resume: true };
+  if (saved.images?.length) return { ...saved, status: "completed" as const };
   return null;
 }
 
-async function startJob(id: string, input: unknown, run: () => Promise<void>, explain?: (message: string) => string) {
+async function startJob(id: string, input: { protocol: string }, run: () => Promise<void>, explain?: (message: string) => string) {
   const reservation = await reserveJob(id, digest(JSON.stringify(input)));
   if (reservation === "conflict") return false;
   if (reservation === "existing") return true;
-  rememberJob({ id, status: "processing" });
+  rememberJob({ id, status: "processing", protocol: input.protocol });
   void run().catch((error) => {
     const raw = error instanceof Error ? error.message : "生成失败";
     patchJob(id, { status: "failed", error: explain ? explain(raw) : raw });
@@ -93,7 +96,8 @@ export type ImageJobInput = {
 };
 
 /** 用一个协议出图。同步协议直接给图，异步协议给任务号。 */
-async function generateImageOnce(protocol: string, input: ImageJobInput) {
+type ImageCheckpoint = (images: string[], taskIds: string[]) => void;
+async function generateImageOnce(protocol: string, input: ImageJobInput, checkpoint?: ImageCheckpoint) {
   const provider = findImageProvider(protocol);
   if (!provider) throw new Error(`不支持的生图协议：${protocol}`);
   const request = {
@@ -107,7 +111,13 @@ async function generateImageOnce(protocol: string, input: ImageJobInput) {
     workflow: input.workflow,
   };
   const count = Math.min(4, Math.max(1, Math.round(input.count) || 1));
-  const settled = await Promise.allSettled(Array.from({ length: count }, () => provider.generate(input.auth, request)));
+  const received: Array<{ images: string[]; taskId?: string }> = [];
+  const settled = await Promise.allSettled(Array.from({ length: count }, async (_, index) => {
+    const result = await provider.generate(input.auth, request);
+    received[index] = result;
+    checkpoint?.(received.flatMap(item => item.images), received.flatMap(item => item.taskId ? [item.taskId] : []));
+    return result;
+  }));
   const images: string[] = [];
   const taskIds: string[] = [];
   for (const job of settled) {
@@ -127,7 +137,7 @@ export async function executeImageGeneration(input: ImageJobInput) {
   return { ...await generateImageOnce(input.protocol, input), protocol: input.protocol };
 }
 
-async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: string[]) {
+async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: string[], checkpoint: ImageCheckpoint) {
   const provider = findImageProvider(input.protocol);
   if (!provider?.query) throw new Error("这个生图协议不能查询任务");
   const pending = new Set(taskIds);
@@ -146,6 +156,7 @@ async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: s
         } else if (result.status === "completed") {
           pending.delete(taskId);
           images.push(...(result.images || []));
+          checkpoint([...images], [...pending]);
         }
       } catch (error) {
         const count = (misses.get(taskId) || 0) + 1;
@@ -164,16 +175,14 @@ async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: s
 /** 先返回，生成在服务进程里继续。页面关掉后，再用任务号来取。 */
 export function acceptImageJob(id: string, input: ImageJobInput) {
   return startJob(id, input, async () => {
-    const started = await executeImageGeneration(input);
-    if (started.protocol !== input.protocol) patchJob(id, { protocol: started.protocol });
-    if (!started.taskIds.length) {
-      patchJob(id, { status: "completed", images: started.images });
-      return;
-    }
-    patchJob(id, { upstreamTaskId: started.taskIds.join(",") });
-    const images = await pollImageTasks({ ...input, protocol: started.protocol }, started.taskIds, [
-      ...started.images,
-    ]);
+    const checkpoint: ImageCheckpoint = (images, tasks) => patchJob(id, {
+      images, upstreamTaskId: tasks.join(",") || undefined,
+    });
+    const started = await generateImageOnce(input.protocol, input, checkpoint);
+    await writes.get(id);
+    const images = started.taskIds.length
+      ? await pollImageTasks(input, started.taskIds, [...started.images], checkpoint)
+      : started.images;
     patchJob(id, { status: "completed", images });
   }, (message) => explainProtocolError(message, input.protocol, input.model, input.channelId));
 }
@@ -185,6 +194,7 @@ export function acceptVideoJob(id: string, input: { protocol: string; auth: Prov
     if (!provider) throw new Error(`不支持的视频协议：${input.protocol}`);
     const created = await provider.create(input.auth, input.request);
     patchJob(id, { upstreamTaskId: created.taskId });
+    await writes.get(id);
     await sleep(8000);
     let error = "";
     let misses = 0;

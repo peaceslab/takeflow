@@ -1,19 +1,14 @@
 "use client";
-
 import { useLocale, useTranslations } from "next-intl";
 import { bindCanvasTools } from "@canvas/lib/flow/canvasToolsI18n";
 import { hasUnfilledPromptArgument } from "@canvas/lib/flow/promptSubmitGuard";
-import { parseSelection } from "@/lib/model-catalog";
 import { estimateVideoCost } from "@takeflow/models";
-import { specForVideoModel, rulesFor, modesFor, allowedResolutions, billingLabels } from "@/lib/video-models";
+import { billingLabels } from "@/lib/video-models";
 import { toast } from "sonner";
 import { belowNodeAnchorMargin } from "@canvas/lib/flow/expandedResultLayout";
-
 import {
-  memo,
   useMemo,
   useEffect,
-  useLayoutEffect,
   useState,
   useRef,
   useCallback,
@@ -31,23 +26,8 @@ import {
   atMentionSerialLabel,
 } from "@canvas/components/flow/MentionChip";
 import Image from "next/image";
-import {
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  pointerWithin,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-} from "@dnd-kit/sortable";
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { DndContext, pointerWithin } from "@dnd-kit/core";
+import { SortableContext } from "@dnd-kit/sortable";
 import { isPaymentUnlockGatedProviderBlocked } from "@canvas/lib/flow/paymentUnlockGate";
 import {
   getNodeTypeDefaultName,
@@ -73,8 +53,6 @@ import {
   type PromptLibrarySlashMenuHandle,
 } from "@canvas/components/flow/prompt-library/PromptLibrarySlashMenu";
 import type { PromptItem } from "@canvas/lib/prompt-library/prompt-library";
-// Textarea 已被 PromptEditor（Tiptap）替换，此处保留注释供参考
-// import { Textarea } from "@canvas/components/ui/textarea";
 import { Button } from "@canvas/components/ui/button";
 import {
   DropdownMenu,
@@ -104,11 +82,7 @@ import {
   BookOpen,
   Loader2,
   ArrowLeft,
-  Crosshair,
-  ArrowLeftRight,
 } from "lucide-react";
-import { getOssAccessibleUrl } from "@canvas/lib/api/oss";
-import { AudioWaveform } from "@canvas/components/flow/AudioWaveform";
 import { FlowSubmitPill } from "@canvas/components/flow/FlowSubmitPill";
 import { NodeFailureNoticeBanner } from "@canvas/components/flow/NodeFailureNotice";
 import { Badge } from "@canvas/components/ui/badge";
@@ -123,29 +97,20 @@ import {
   HorizontalChipScroller,
   horizontalChipClassName,
 } from "@canvas/components/flow/HorizontalChipScroller";
-
 import { ResizeHandleIcon, VideoSoundIcon } from "@canvas/components/icons";
 import { AspectRatioIcon } from "@canvas/components/ui/aspect-ratio-icon";
 import { usePaymentUnlock } from "@canvas/hooks/api/useCredits";
 import { useCanvasNodeFollowStyle } from "@canvas/hooks/flow/useCanvasNodeFollowStyle";
 import {
-  isVideoEditMode,
-  isVideoExtendMode,
   isVideoModeCompatible,
-  pickCompatibleVideoMode,
-  resolveVideoModeSelectorLayout,
   shouldShowVideoAspectRatioIcon,
 } from "@canvas/lib/videoModeBehavior";
-import {
-  getSupportedImageAspectRatiosForResolution,
-  resolveImageGenerationSelection,
-} from "@canvas/lib/generation/imageConstraints";
+import { resolveImageGenerationSelection } from "@canvas/lib/generation/imageConstraints";
 import {
   resolutionFromYouchuanNative2k,
   supportsYouchuanNative2kToggle,
   youchuanNative2kEnabledFromResolution,
 } from "@canvas/lib/generation/youchuanNative2k";
-import { filterVideoAspectRatiosForProvider } from "@canvas/lib/videoAspectRatioFilters";
 import { INDEXTTS24_MAX_PROMPT_CHARS } from "@canvas/constants/generation.constants";
 import { cn, countRealChars } from "@canvas/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "@canvas/components/ui/tabs";
@@ -160,43 +125,25 @@ import { LIP_VOICE_EMOTION_SLIDERS } from "@canvas/lib/lipVoiceEmotion";
 import { resolveSlashImagePresetIdFromLabel } from "@canvas/lib/flow/slash-image-presets";
 import { pickSlashCopy } from "@canvas/lib/flow/slashCommandCatalog";
 import { useSlashCommands } from "@canvas/hooks/api/useSlashCommands";
-import {
-  alignPredecessorPanelMedia,
-  canPersistPredecessorNodeOrder,
-} from "@canvas/lib/predecessor.utils";
-import {
-  resolveDefaultVideoDuration,
-  resolveDefaultVideoResolution,
-  resolveDefaultVideoOutputFormat,
-} from "@canvas/lib/flow/nodeConfigDefaults";
+import { resolveDefaultVideoOutputFormat } from "@canvas/lib/flow/nodeConfigDefaults";
 import {
   isWan30OutputDurationDisabled,
   isWan30VideoProvider,
-  resolveWan30MaxOutputDuration,
 } from "@canvas/lib/flow/wan30VideoLimits";
 import { useFlowContext } from "@canvas/contexts/FlowContext";
+import { SortableMediaItem } from "./SortableMediaItem";
+import { usePredecessorOrder } from "./usePredecessorOrder";
+import {
+  usePromptDialogSize,
+  DIALOG_MAX_H_VH_RATIO,
+  getDialogDefaultHeightPx,
+} from "./usePromptDialogSize";
+import { usePanelModelSettings } from "./usePanelModelSettings";
 
 /** 提示词区高度：绝对下限、上限与默认高度（px） */
 const PROMPT_RESIZE_MIN_ABS_PX = 72;
 const PROMPT_RESIZE_MAX_PX = 480;
 const PROMPT_RESIZE_DEFAULT_PX = 96;
-
-/** 弹窗模式右下角拖拽改宽高的最小尺寸（px） */
-const DIALOG_RESIZE_MIN_W = 360;
-/** 放大弹窗可拖拽最小高度（px）；低于此值不允许继续缩小 */
-const DIALOG_RESIZE_MIN_H = 216;
-
-/** 放大弹窗默认打开高度占视口比例（固定默认高，与内容长短无关），并受 90vh 上限约束 */
-const DIALOG_DEFAULT_H_VH_RATIO = 0.6;
-const DIALOG_MAX_H_VH_RATIO = 0.9;
-
-/** 放大弹窗固定默认高度（px）：与提示词是否为空无关，长文在内部滚动 */
-function getDialogDefaultHeightPx(): number {
-  if (typeof window === "undefined") return DIALOG_RESIZE_MIN_H;
-  const maxH = window.innerHeight * DIALOG_MAX_H_VH_RATIO;
-  const preferred = window.innerHeight * DIALOG_DEFAULT_H_VH_RATIO;
-  return Math.round(Math.min(maxH, Math.max(DIALOG_RESIZE_MIN_H, preferred)));
-}
 
 function parseCssPxLength(value: string | undefined, fallback: number): number {
   if (!value || typeof value !== "string") return fallback;
@@ -309,20 +256,32 @@ export interface NodeOperationPanelProps {
   onBackgroundChange?: (value: string, meta?: NodeConfigChangeMeta) => void;
   // 视频生成相关属性
   videoAspectRatio?: string;
-  onVideoAspectRatioChange?: (value: string, meta?: NodeConfigChangeMeta) => void;
+  onVideoAspectRatioChange?: (
+    value: string,
+    meta?: NodeConfigChangeMeta,
+  ) => void;
   videoDuration?: number;
   onVideoDurationChange?: (value: number, meta?: NodeConfigChangeMeta) => void;
   videoResolution?: string;
-  onVideoResolutionChange?: (value: string, meta?: NodeConfigChangeMeta) => void;
+  onVideoResolutionChange?: (
+    value: string,
+    meta?: NodeConfigChangeMeta,
+  ) => void;
   videoMode?: string;
   onVideoModeChange?: (value: string, meta?: NodeConfigChangeMeta) => void;
   videoHasSound?: boolean;
   onVideoHasSoundChange?: (value: boolean, meta?: NodeConfigChangeMeta) => void;
   videoOutputFormat?: string;
-  onVideoOutputFormatChange?: (value: string, meta?: NodeConfigChangeMeta) => void;
+  onVideoOutputFormatChange?: (
+    value: string,
+    meta?: NodeConfigChangeMeta,
+  ) => void;
   /** Seedance 2.5 样片模式；仅 isDraftModeAvailable 为真时显示开关 */
   videoDraftMode?: boolean;
-  onVideoDraftModeChange?: (value: boolean, meta?: NodeConfigChangeMeta) => void;
+  onVideoDraftModeChange?: (
+    value: boolean,
+    meta?: NodeConfigChangeMeta,
+  ) => void;
   videoConnectedImageCount?: number;
   videoConnectedVideoCount?: number;
   videoConnectedAudioCount?: number;
@@ -399,10 +358,14 @@ const DRAFT_FINAL_OUTPUT_FORMATS = ["mp4", "mov"] as const;
 
 const AT_MENTION_MENU_WIDTH = 360;
 
-function connectedNodeDisplayName(node: {
-  type?: string | null;
-  data?: { name?: unknown };
-} | undefined): string {
+function connectedNodeDisplayName(
+  node:
+    | {
+        type?: string | null;
+        data?: { name?: unknown };
+      }
+    | undefined,
+): string {
   const raw = typeof node?.data?.name === "string" ? node.data.name.trim() : "";
   if (raw) return raw;
   const type = node?.type ?? "";
@@ -412,90 +375,94 @@ function connectedNodeDisplayName(node: {
   return untitledNodeName();
 }
 
-export function NodeOperationPanel({
-  selected,
-  prompt,
-  onPromptChange,
-  provider,
-  onProviderChange,
-  providers,
-  loading,
-  error,
-  status,
-  onGenerate,
-  placeholder,
-  textareaMinHeight = "90px",
-  predecessorInfo,
-  canGenerate,
-  generateDisabled = false,
-  predecessorMedia,
-  onPredecessorMediaOrderChange,
-  onDeletePredecessorUrl,
-  // 图片属性
-  aspectRatio,
-  onAspectRatioChange,
-  resolution,
-  onResolutionChange,
-  imageCount,
-  onImageCountChange,
-  quality,
-  onQualityChange,
-  background,
-  onBackgroundChange,
-  // 视频属性
-  videoAspectRatio,
-  onVideoAspectRatioChange,
-  videoDuration,
-  onVideoDurationChange,
-  videoResolution,
-  onVideoResolutionChange,
-  videoMode,
-  onVideoModeChange,
-  videoHasSound,
-  onVideoHasSoundChange,
-  videoOutputFormat,
-  onVideoOutputFormatChange,
-  videoDraftMode = false,
-  onVideoDraftModeChange,
-  videoConnectedImageCount,
-  videoConnectedVideoCount,
-  videoConnectedAudioCount,
-  // 音频属性
-  audioMode,
-  // 保留以保持接口兼容性，但不再使用（使用自动判断）
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  onAudioModeChange,
-  voice,
-  onVoiceChange,
-  audioGenre,
-  onAudioGenreChange,
-  audioEmotionExt,
-  onAudioEmotionExtChange,
-  // 保留以保持接口兼容性，但不再使用（使用自动判断）
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  audioPredecessorInfo,
-  audioPromptPrefixChars = 0,
-  enableSlashMenu = false,
-  slashScene = "image",
-  enableAtMenu = false,
-  slashTagLabel,
-  slashPresetId,
-  onSlashTagLabelChange,
-  onSlashPresetIdChange,
-  onPromptBlur,
-  hideProviderSelect = false,
-  toolbarCaption,
-  showVideoPredecessors = true,
-  showAudioPredecessors = false,
-  promptOptimize,
-  promptSyncToken,
-  draftFinal,
-}: NodeOperationPanelProps) {
+export function NodeOperationPanel(props: NodeOperationPanelProps) {
+  const {
+    selected,
+    prompt,
+    onPromptChange,
+    provider,
+    onProviderChange,
+    providers,
+    loading,
+    error,
+    status,
+    onGenerate,
+    placeholder,
+    textareaMinHeight = "90px",
+    predecessorInfo,
+    canGenerate,
+    generateDisabled = false,
+    predecessorMedia,
+    onPredecessorMediaOrderChange,
+    onDeletePredecessorUrl,
+    // 图片属性
+    aspectRatio,
+    onAspectRatioChange,
+    resolution,
+    onResolutionChange,
+    imageCount,
+    onImageCountChange,
+    quality,
+    onQualityChange,
+    background,
+    onBackgroundChange,
+    // 视频属性
+    videoAspectRatio,
+    onVideoAspectRatioChange,
+    videoDuration,
+    onVideoDurationChange,
+    videoResolution,
+    onVideoResolutionChange,
+    videoMode,
+    onVideoModeChange,
+    videoHasSound,
+    onVideoHasSoundChange,
+    videoOutputFormat,
+    onVideoOutputFormatChange,
+    videoDraftMode = false,
+    onVideoDraftModeChange,
+    videoConnectedImageCount,
+    videoConnectedVideoCount,
+    videoConnectedAudioCount,
+    // 音频属性
+    audioMode,
+    // 保留以保持接口兼容性，但不再使用（使用自动判断）
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    onAudioModeChange,
+    voice,
+    onVoiceChange,
+    audioGenre,
+    onAudioGenreChange,
+    audioEmotionExt,
+    onAudioEmotionExtChange,
+    // 保留以保持接口兼容性，但不再使用（使用自动判断）
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    audioPredecessorInfo,
+    audioPromptPrefixChars = 0,
+    enableSlashMenu = false,
+    slashScene = "image",
+    enableAtMenu = false,
+    slashTagLabel,
+    slashPresetId,
+    onSlashTagLabelChange,
+    onSlashPresetIdChange,
+    onPromptBlur,
+    hideProviderSelect = false,
+    toolbarCaption,
+    showVideoPredecessors = true,
+    showAudioPredecessors = false,
+    promptOptimize,
+    promptSyncToken,
+    draftFinal,
+  } = props;
   const locale = useLocale();
   const slashCommandsQuery = useSlashCommands(enableSlashMenu, slashScene);
   const t = useTranslations("flow");
   const canvasMessages = useTranslations("canvasTools");
-  const tTools = useMemo(() => bindCanvasTools(canvasMessages), [canvasMessages]);
+  const tTools = useMemo(
+    () => bindCanvasTools(canvasMessages),
+    [canvasMessages],
+  );
   const resolvedPlaceholder = placeholder ?? t("ops.promptPlaceholder");
   const { isReadOnly } = useFlowContext();
   const isDraftFinal = draftFinal != null;
@@ -506,9 +473,18 @@ export function NodeOperationPanel({
   const referencePicking =
     useReferencePickStore((state) => state.anchorNodeId) === nodeId;
   const toggleReferencePick = useReferencePickStore((state) => state.toggle);
-  // 🖼️ 本地可排序的前置媒体状态（仅影响当前面板中的展示和生成时的顺序）
-  const [localMedia, setLocalMedia] =
-    useState<NodeOperationPanelProps["predecessorMedia"]>(predecessorMedia);
+  const {
+    localMedia,
+    sensors,
+    handleMediaDragEnd,
+    imageIds,
+    videoIds,
+    audioIds,
+  } = usePredecessorOrder({
+    predecessorMedia,
+    onPredecessorMediaOrderChange,
+    isReadOnly,
+  });
   const connectedVideoInputCounts = useMemo(
     () => ({
       imageCount: videoConnectedImageCount ?? 0,
@@ -541,218 +517,6 @@ export function NodeOperationPanel({
     [promptResizeMinPx],
   );
 
-  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingPersistMediaRef = useRef<{
-    images: string[];
-    videos: string[];
-    audios: string[];
-    imageNodeIds: string[];
-    videoNodeIds: string[];
-    audioNodeIds: string[];
-  } | null>(null);
-
-  useEffect(() => {
-    // eslint-disable-next-line
-    setLocalMedia((prev) => {
-      if (!predecessorMedia) {
-        return undefined;
-      }
-      if (!prev) return predecessorMedia;
-      return alignPredecessorPanelMedia(prev, predecessorMedia);
-    });
-  }, [predecessorMedia]);
-
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 5 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 150, tolerance: 5 },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
-  );
-
-  const imageIds = useMemo(
-    () => buildStableMediaIds(localMedia?.images || [], "image"),
-    [localMedia?.images],
-  );
-
-  const videoIds = useMemo(
-    () => buildStableMediaIds(localMedia?.videos || [], "video"),
-    [localMedia?.videos],
-  );
-
-  const imageIdIndexMap = useMemo(() => {
-    return new Map(imageIds.map((id, index) => [id, index]));
-  }, [imageIds]);
-
-  const videoIdIndexMap = useMemo(() => {
-    return new Map(videoIds.map((id, index) => [id, index]));
-  }, [videoIds]);
-
-  const audioIds = useMemo(
-    () => buildStableMediaIds(localMedia?.audios || [], "audio"),
-    [localMedia?.audios],
-  );
-
-  const audioIdIndexMap = useMemo(() => {
-    return new Map(audioIds.map((id, index) => [id, index]));
-  }, [audioIds]);
-
-  const schedulePersistPredecessorOrder = useCallback(
-    (nextMedia: {
-      images: string[];
-      videos: string[];
-      audios: string[];
-      imageNodeIds: string[];
-      videoNodeIds: string[];
-      audioNodeIds: string[];
-    }) => {
-      if (isReadOnly || !onPredecessorMediaOrderChange) return;
-      pendingPersistMediaRef.current = nextMedia;
-
-      if (persistTimerRef.current) {
-        clearTimeout(persistTimerRef.current);
-      }
-
-      // 拖拽结束后稍微延迟提交，避免在“松手”那一帧触发父级重渲染导致顿挫
-      persistTimerRef.current = setTimeout(() => {
-        const payload = pendingPersistMediaRef.current;
-        if (payload && canPersistPredecessorNodeOrder(payload)) {
-          onPredecessorMediaOrderChange(payload);
-        }
-        pendingPersistMediaRef.current = null;
-        persistTimerRef.current = null;
-      }, 120);
-    },
-    [isReadOnly, onPredecessorMediaOrderChange],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (persistTimerRef.current) {
-        clearTimeout(persistTimerRef.current);
-      }
-      const payload = pendingPersistMediaRef.current;
-      if (payload && canPersistPredecessorNodeOrder(payload)) {
-        onPredecessorMediaOrderChange?.(payload);
-      }
-      pendingPersistMediaRef.current = null;
-      persistTimerRef.current = null;
-    };
-  }, [isReadOnly, onPredecessorMediaOrderChange]);
-
-  const handleMediaDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (isReadOnly || !over || active.id === over.id || !localMedia) return;
-
-      const activeId = String(active.id);
-      const overId = String(over.id);
-
-      if (activeId.startsWith("image-") && overId.startsWith("image-")) {
-        const oldIndex = imageIdIndexMap.get(activeId) ?? -1;
-        const newIndex = imageIdIndexMap.get(overId) ?? -1;
-        if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-        const nextImages = arrayMove(localMedia.images, oldIndex, newIndex);
-        const currentImageNodeIds = localMedia.imageNodeIds ?? [];
-        const nextImageNodeIds =
-          currentImageNodeIds.length === localMedia.images.length
-            ? arrayMove(currentImageNodeIds, oldIndex, newIndex)
-            : currentImageNodeIds;
-        const nextMedia = {
-          ...localMedia,
-          images: nextImages,
-          imageNodeIds: nextImageNodeIds,
-          audios: localMedia.audios ?? [],
-          audioNodeIds: localMedia.audioNodeIds ?? [],
-          videoNodeIds: localMedia.videoNodeIds ?? [],
-        };
-        setLocalMedia(nextMedia);
-        schedulePersistPredecessorOrder({
-          images: nextImages,
-          videos: nextMedia.videos,
-          audios: nextMedia.audios ?? [],
-          imageNodeIds: nextImageNodeIds,
-          videoNodeIds: nextMedia.videoNodeIds ?? [],
-          audioNodeIds: nextMedia.audioNodeIds ?? [],
-        });
-        return;
-      }
-
-      if (activeId.startsWith("video-") && overId.startsWith("video-")) {
-        const oldIndex = videoIdIndexMap.get(activeId) ?? -1;
-        const newIndex = videoIdIndexMap.get(overId) ?? -1;
-        if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-        const nextVideos = arrayMove(localMedia.videos, oldIndex, newIndex);
-        const currentVideoNodeIds = localMedia.videoNodeIds ?? [];
-        const nextVideoNodeIds =
-          currentVideoNodeIds.length === localMedia.videos.length
-            ? arrayMove(currentVideoNodeIds, oldIndex, newIndex)
-            : currentVideoNodeIds;
-        const nextMedia = {
-          ...localMedia,
-          videos: nextVideos,
-          videoNodeIds: nextVideoNodeIds,
-          audios: localMedia.audios ?? [],
-          imageNodeIds: localMedia.imageNodeIds ?? [],
-          audioNodeIds: localMedia.audioNodeIds ?? [],
-        };
-        setLocalMedia(nextMedia);
-        schedulePersistPredecessorOrder({
-          images: nextMedia.images,
-          videos: nextVideos,
-          audios: nextMedia.audios ?? [],
-          imageNodeIds: nextMedia.imageNodeIds ?? [],
-          videoNodeIds: nextVideoNodeIds,
-          audioNodeIds: nextMedia.audioNodeIds ?? [],
-        });
-        return;
-      }
-
-      if (activeId.startsWith("audio-") && overId.startsWith("audio-")) {
-        const oldIndex = audioIdIndexMap.get(activeId) ?? -1;
-        const newIndex = audioIdIndexMap.get(overId) ?? -1;
-        if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
-        const nextAudios = arrayMove(
-          localMedia.audios ?? [],
-          oldIndex,
-          newIndex,
-        );
-        const currentAudioNodeIds = localMedia.audioNodeIds ?? [];
-        const sourceAudios = localMedia.audios ?? [];
-        const nextAudioNodeIds =
-          currentAudioNodeIds.length === sourceAudios.length
-            ? arrayMove(currentAudioNodeIds, oldIndex, newIndex)
-            : currentAudioNodeIds;
-        const nextMedia = {
-          ...localMedia,
-          audios: nextAudios,
-          audioNodeIds: nextAudioNodeIds,
-        };
-        setLocalMedia(nextMedia);
-        schedulePersistPredecessorOrder({
-          images: localMedia.images,
-          videos: localMedia.videos,
-          audios: nextAudios,
-          imageNodeIds: localMedia.imageNodeIds ?? [],
-          videoNodeIds: localMedia.videoNodeIds ?? [],
-          audioNodeIds: nextAudioNodeIds,
-        });
-      }
-    },
-    [
-      imageIdIndexMap,
-      videoIdIndexMap,
-      audioIdIndexMap,
-      isReadOnly,
-      localMedia,
-      schedulePersistPredecessorOrder,
-    ],
-  );
-
   // 管理所有下拉菜单的开关状态，确保同时只有一个打开
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   /** 图片/视频生成参数 Popover，与提供商等下拉互斥 */
@@ -774,185 +538,19 @@ export function NodeOperationPanel({
   // 记录上一次 expanded，用于还原时把焦点恢复到放大按钮
   const prevExpandedRef = useRef(false);
 
-  // 弹窗模式自定义尺寸（用户从右下角拖拽改变宽高）。null = 使用默认 CSS 尺寸。
-  // 仅 expanded 模式生效，非持久化；关闭弹窗时重置。
-  const [dialogSize, setDialogSize] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
-  // 弹窗可拖拽最小宽度：动态按底部工具栏完整内容宽度测量，适配不同节点工具栏内容差异。
-  const [dialogMinW, setDialogMinW] = useState(DIALOG_RESIZE_MIN_W);
-  // 弹窗可拖拽最小高度：固定为 DIALOG_RESIZE_MIN_H，向下拖拽不低于此值。
-  const [dialogMinH, setDialogMinH] = useState(DIALOG_RESIZE_MIN_H);
-  // 弹窗默认打开高度：固定视口比例（与内容无关）；null = 尚未写入。
-  const [dialogDefaultH, setDialogDefaultH] = useState<number | null>(null);
-  // 是否已在本次展开写入默认高度（state 而非 ref：false→true 保证重渲染后 height 落地）。
-  // 收起时重置；下次放大重新按当前视口计算固定默认高。
-  const [dialogDefaultHReady, setDialogDefaultHReady] = useState(false);
-  const toolbarRef = useRef<HTMLDivElement | null>(null);
-  const dialogContentRef = useRef<HTMLDivElement | null>(null);
-  const dialogResizeStartRef = useRef<{
-    startX: number;
-    startY: number;
-    startW: number;
-    startH: number;
-  } | null>(null);
-
-  const handleDialogResizePointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const start = dialogResizeStartRef.current;
-      if (!start) return;
-      // 阻止冒泡到 React Flow 画布的 pointer 处理，避免拖拽时触发画布平移/节点拖动。
-      e.stopPropagation();
-      // 保险：即便 setPointerCapture 已保证 pointerup 必达，仍校验主键未按下的极端情况并终止。
-      if (!(e.buttons & 1)) {
-        dialogResizeStartRef.current = null;
-        return;
-      }
-      // 保留 Radix 居中 transform：宽度从中心对称增长，右下角 1:1 跟随指针。
-      // 推导：corner = center + w/2，corner 随指针移动 dw → w 增长 2*dw。
-      const maxW = window.innerWidth - 16;
-      const maxH = Math.round(window.innerHeight * DIALOG_MAX_H_VH_RATIO);
-      const rawW = start.startW + 2 * (e.clientX - start.startX);
-      const rawH = start.startH + 2 * (e.clientY - start.startY);
-      const nextW = Math.min(maxW, Math.max(dialogMinW, rawW));
-      const nextH = Math.min(maxH, Math.max(dialogMinH, rawH));
-      // 触顶/触底重置起点：消除拉过视口极值后回拖无反应的死区。
-      // 重置后下一帧 dw/dh 以当前指针位置为基准、以 clamped 值为新起点，回拖立即生效。
-      if (nextW !== rawW) {
-        start.startW = nextW;
-        start.startX = e.clientX;
-      }
-      if (nextH !== rawH) {
-        start.startH = nextH;
-        start.startY = e.clientY;
-      }
-      setDialogSize({ width: nextW, height: nextH });
-    },
-    [dialogMinW, dialogMinH],
-  );
-
-  const handleDialogResizePointerUp = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      // 阻止冒泡到 React Flow 画布：pointerdown 已被 stopPropagation，画布未捕获该指针，
-      // 若 pointerup 冒泡到画布的 onPointerUp 会触发 releasePointerCapture 抛 NotFoundError。
-      e.stopPropagation();
-      dialogResizeStartRef.current = null;
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // 释放捕获可能因指针已离开等抛错，忽略。
-      }
-    },
-    [],
-  );
-
-  // 弹窗右下角拖拽改宽高：pointerdown 记录起始尺寸并捕获指针；pointermove 从中心对称缩放；pointerup 释放。
-  // 使用 Pointer Events + setPointerCapture：鼠标/触摸/触控笔统一覆盖，且指针离开窗口仍能收到 pointerup，
-  // 避免窗口外松开导致拖拽不终止；元素级处理器随卸载自动清理，无 window 监听泄漏。
-  const handleDialogResizePointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const content = dialogContentRef.current;
-      if (!content || e.button !== 0) return;
-      e.stopPropagation();
-      e.preventDefault();
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // 捕获失败不阻塞拖拽，退化到元素内移动仍可用。
-      }
-      // 用 offsetWidth/offsetHeight（布局尺寸，不受 transform 影响），与 dialogMinH 测量口径一致，
-      // 避免开屏 zoom 动画期间 getBoundingClientRect 被缩放导致首帧跳变。
-      // 不在 pointerdown 时 setDialogSize：避免从默认类尺寸切换到显式尺寸造成视觉跳动（点一下变形）。
-      dialogResizeStartRef.current = {
-        startX: e.clientX,
-        startY: e.clientY,
-        startW: content.offsetWidth,
-        startH: content.offsetHeight,
-      };
-    },
-    [],
-  );
-
-  // 键盘可操作：方向键调整宽高（Shift 加大步长），Esc 失焦交还操作。
-  const handleDialogResizeKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      const content = dialogContentRef.current;
-      if (!content) return;
-      const step = e.shiftKey ? 32 : 8;
-      let dw = 0;
-      let dh = 0;
-      switch (e.key) {
-        case "ArrowRight":
-          dw = step;
-          break;
-        case "ArrowLeft":
-          dw = -step;
-          break;
-        case "ArrowDown":
-          dh = step;
-          break;
-        case "ArrowUp":
-          dh = -step;
-          break;
-        case "Escape":
-          e.currentTarget.blur();
-          return;
-        default:
-          return;
-      }
-      e.preventDefault();
-      const maxW = window.innerWidth - 16;
-      const maxH = Math.round(window.innerHeight * DIALOG_MAX_H_VH_RATIO);
-      setDialogSize({
-        width: Math.min(maxW, Math.max(dialogMinW, content.offsetWidth + dw)),
-        height: Math.min(maxH, Math.max(dialogMinH, content.offsetHeight + dh)),
-      });
-    },
-    [dialogMinW, dialogMinH],
-  );
-
-  // 动态测量弹窗最小可拖拽宽度：按底部工具栏自然内容宽度（max-content）+ 内边距。
-  // 不同节点工具栏内容（模型名/设置项/按钮）不同，据此自适应最小宽度，避免拖窄后工具栏被裁剪。
-  // 注意：工具栏 flex-nowrap 在窄容器下会收缩，直接读 scrollWidth 得到的是收缩后宽度，
-  // 故先临时设 width:max-content 测自然宽度再还原（useLayoutEffect 在 paint 前同步完成，无闪烁）。
-  useLayoutEffect(() => {
-    if (!expanded) return;
-    const tb = toolbarRef.current;
-    // 宽度：有 toolbar 再测；无 toolbar 不 early return，避免首帧高度逻辑被跳过（main）。
-    if (tb) {
-      const prevWidth = tb.style.width;
-      tb.style.width = "max-content";
-      const natural = tb.scrollWidth;
-      tb.style.width = prevWidth;
-      // cardContainer p-3 左右共 24 + 边框/余量
-      const min = Math.max(DIALOG_RESIZE_MIN_W, natural + 28);
-      setDialogMinW((prev) => (Math.abs(prev - min) > 1 ? min : prev));
-    }
-    // 默认高度：不依赖 toolbarRef。
-    // - 有 content 时：按自然高度与 60vh 取大、封顶 90vh（当前分支），首次冻结后长文改走编辑器内滚动。
-    // - content 未挂载时：用固定默认高度兜底（main），避免首帧塌缩。
-    if (!dialogSize && !dialogDefaultHReady) {
-      setDialogMinH(DIALOG_RESIZE_MIN_H);
-      const content = dialogContentRef.current;
-      const maxH = window.innerHeight * DIALOG_MAX_H_VH_RATIO;
-      if (content) {
-        const naturalH = content.offsetHeight;
-        const defaultH = Math.round(
-          Math.min(
-            maxH,
-            Math.max(naturalH, window.innerHeight * DIALOG_DEFAULT_H_VH_RATIO),
-          ),
-        );
-        setDialogDefaultH((prev) =>
-          prev == null || Math.abs(prev - defaultH) > 1 ? defaultH : prev,
-        );
-      } else {
-        setDialogDefaultH(getDialogDefaultHeightPx());
-      }
-      setDialogDefaultHReady(true);
-    }
-  }, [expanded, dialogSize, dialogDefaultHReady]);
+  const {
+    dialogSize,
+    resetDialog,
+    dialogMinW,
+    dialogDefaultH,
+    dialogDefaultHReady,
+    toolbarRef,
+    dialogContentRef,
+    handleDialogResizePointerMove,
+    handleDialogResizePointerUp,
+    handleDialogResizePointerDown,
+    handleDialogResizeKeyDown,
+  } = usePromptDialogSize(expanded);
 
   // @ 提及菜单
   const [atMenuOpen, setAtMenuOpen] = useState(false);
@@ -1093,12 +691,24 @@ export function NodeOperationPanel({
     });
     if (showVideoPredecessors) {
       (localMedia?.videos ?? []).forEach((url, i) => {
-        pushSource("video", url, i, localMedia?.videoNodeIds?.[i], "\u89c6\u9891");
+        pushSource(
+          "video",
+          url,
+          i,
+          localMedia?.videoNodeIds?.[i],
+          "\u89c6\u9891",
+        );
       });
     }
     if (showAudioPredecessors) {
       (localMedia?.audios ?? []).forEach((url, i) => {
-        pushSource("audio", url, i, localMedia?.audioNodeIds?.[i], "\u97f3\u9891");
+        pushSource(
+          "audio",
+          url,
+          i,
+          localMedia?.audioNodeIds?.[i],
+          "\u97f3\u9891",
+        );
       });
     }
     return sources;
@@ -1148,11 +758,13 @@ export function NodeOperationPanel({
 
   // 视频输入模式下前置视频的总时长（秒），与请求提交使用相同的视频顺序
   const predecessorVideosDuration = useMemo(() => {
-    return predecessorVideoDurations.reduce((sum, duration) => sum + duration, 0);
+    return predecessorVideoDurations.reduce(
+      (sum, duration) => sum + duration,
+      0,
+    );
   }, [predecessorVideoDurations]);
 
-  const isAudioPanel =
-    onVoiceChange !== undefined || audioMode !== undefined;
+  const isAudioPanel = onVoiceChange !== undefined || audioMode !== undefined;
   // 按字数阶梯计费的音频提供商（TTS）
   const isCharTierAudio = provider === "indextts2.4" && isAudioPanel;
   const promptMaxLength = isCharTierAudio
@@ -1216,19 +828,9 @@ export function NodeOperationPanel({
       atClientRectGetterRef.current = null;
       // 9. 最后切换
       setExpanded(nextExpanded);
-      if (nextExpanded) {
-        // 放大瞬间写入固定默认高，避免首帧按内容自适应（空=矮、长文=撑满）。
-        setDialogMinH(DIALOG_RESIZE_MIN_H);
-        setDialogDefaultH(getDialogDefaultHeightPx());
-        setDialogDefaultHReady(true);
-      } else {
-        // 关闭弹窗时重置自定义尺寸，下次打开恢复默认居中尺寸与固定默认高。
-        setDialogSize(null);
-        setDialogDefaultHReady(false);
-        setDialogDefaultH(null);
-      }
+      resetDialog(nextExpanded);
     },
-    [isReadOnly, onPromptChange, prompt],
+    [isReadOnly, onPromptChange, prompt, resetDialog],
   );
 
   // 放大后聚焦 PromptEditor 文末（重挂完成后）；还原时焦点恢复到放大按钮。
@@ -1286,13 +888,7 @@ export function NodeOperationPanel({
     };
     window.addEventListener("keydown", handler, true); // window capture
     return () => window.removeEventListener("keydown", handler, true);
-  }, [
-    expanded,
-    slashMenuOpen,
-    atMenuOpen,
-    openMenu,
-    settingsPopoverOpen,
-  ]);
+  }, [expanded, slashMenuOpen, atMenuOpen, openMenu, settingsPopoverOpen]);
 
   // 点击 @ 菜单（portal 到 body）不应被 Dialog 当作 outside interaction 而关闭。
   const handleDialogInteractOutside = useCallback((e: Event) => {
@@ -1352,8 +948,7 @@ export function NodeOperationPanel({
   > => {
     if (!enableSlashMenu || localTags.length === 0) return {};
     const id =
-      slashPresetId?.trim() ||
-      resolveSlashImagePresetIdFromLabel(localTags[0]);
+      slashPresetId?.trim() || resolveSlashImagePresetIdFromLabel(localTags[0]);
     return id ? { slashPresetId: id } : {};
   }, [enableSlashMenu, localTags, slashPresetId]);
 
@@ -1417,346 +1012,24 @@ export function NodeOperationPanel({
     tTools,
   ]);
 
-  // 当前选择的 provider 对象
-  const activeVideoSpec = useMemo(() => {
-    const selected = provider && parseSelection(provider);
-    if(!selected || !providers.find(p=>p.id===provider)?.supportedVideoDurations) return;
-    return specForVideoModel(selected.modelId,selected.channelId);
-  },[provider,providers]);
-  const currentProvider = useMemo(() => {
-    const current = providers.find(p => p.id === provider);
-    if (!current || !activeVideoSpec) return current;
-    const rule = rulesFor(activeVideoSpec,videoResolution);
-    return {...current,
-      supportedVideoDurations:rule.durations.map(value=>({value,label:value+" 秒"+(rule.durations.length===1?"（固定）":"")})),
-      supportedVideoModes:modesFor(activeVideoSpec,videoResolution),
-      supportsVideoSoundToggle:rule.sound,
-      defaultVideoDuration:rule.durations.includes(activeVideoSpec.defaultDuration)?activeVideoSpec.defaultDuration:rule.durations[0]};
-  }, [providers,provider,videoResolution,activeVideoSpec]);
-  const selectedDiscountBadge = getProviderDiscountBadge(currentProvider?.id);
-
-  const selectableVideoAspectRatios = useMemo(
-    () =>
-      filterVideoAspectRatiosForProvider(
-        currentProvider?.supportedVideoAspectRatios,
-        provider,
-        videoMode,
-      ),
-    [currentProvider?.supportedVideoAspectRatios, provider, videoMode],
-  );
-  const selectableVideoResolutions = useMemo(() => {
-    const list = currentProvider?.supportedVideoResolutions;
-    if (!list?.length || !activeVideoSpec) return list;
-    const allowed = new Set<string>(allowedResolutions(activeVideoSpec,{
-      imageCount:Math.max(connectedVideoInputCounts.imageCount,localMedia?.images?.length??0),
-      videoCount:Math.max(connectedVideoInputCounts.videoCount,localMedia?.videos?.length??0),
-      audioCount:Math.max(connectedVideoInputCounts.audioCount,localMedia?.audios?.length??0),
-    }));
-    const result=list.filter(item=>allowed.has(item.value));
-    return result.length===1?[{...result[0],label:result[0].value+"（固定）"}]:result;
-  }, [currentProvider,activeVideoSpec,connectedVideoInputCounts,localMedia]);
-  const videoEditMode = isVideoEditMode(videoMode);
-  const videoExtendMode = isVideoExtendMode(videoMode);
-  const ratioFollowsVideo = videoEditMode || videoExtendMode;
-  const videoModeSelectorLayout = resolveVideoModeSelectorLayout(
-    currentProvider?.supportedVideoModes?.length ?? 0,
-  );
-  const videoDurationSelectorLayout = resolveVideoModeSelectorLayout(
-    currentProvider?.supportedVideoDurations?.length ?? 0,
-  );
-
-  const imageAspectRatiosForResolution = useMemo(() => {
-    if (!currentProvider) return [];
-    return getSupportedImageAspectRatiosForResolution(
-      currentProvider,
-      resolution,
-    );
-  }, [currentProvider, resolution]);
-
-  // 当切换提供商时，自动更新相关属性为第一个可用值。
-  // source: "auto"：只改当前节点草稿，不写入「上一次有效配置」缓存。
-  // 用户选择必须先落到 node.data（见 usePersistNodeOperationDraft），
-  // 否则虚拟化重挂载会把空属性当成非法值，这里会再次填成默认第一项。
-  useEffect(() => {
-    if (!currentProvider) return;
-
-    // 图片属性
-    if (onAspectRatioChange || onResolutionChange) {
-      if (supportsYouchuanNative2kToggle(currentProvider)) {
-        // 8.x 不走 supportedImageResolutions；缺省/非法值归一为 hd
-        if (
-          onResolutionChange &&
-          resolution !== "hd" &&
-          resolution !== "default"
-        ) {
-          onResolutionChange("hd", { source: "auto" });
-        }
-        const nextSelection = resolveImageGenerationSelection(currentProvider, {
-          resolution: "",
-          aspectRatio,
-        });
-        if (
-          onAspectRatioChange &&
-          nextSelection.aspectRatio &&
-          nextSelection.aspectRatio !== (aspectRatio || "")
-        ) {
-          onAspectRatioChange(nextSelection.aspectRatio, { source: "auto" });
-        }
-      } else {
-        const nextSelection = resolveImageGenerationSelection(currentProvider, {
-          resolution,
-          aspectRatio,
-        });
-
-        if (
-          onResolutionChange &&
-          nextSelection.resolution !== (resolution || "")
-        ) {
-          onResolutionChange(nextSelection.resolution, { source: "auto" });
-        }
-
-        if (
-          onAspectRatioChange &&
-          nextSelection.aspectRatio &&
-          nextSelection.aspectRatio !== (aspectRatio || "")
-        ) {
-          onAspectRatioChange(nextSelection.aspectRatio, { source: "auto" });
-        }
-      }
-    }
-
-    if (currentProvider.supportedImageCounts && onImageCountChange) {
-      const validCount = currentProvider.supportedImageCounts.find(
-        (c) => c.value === imageCount,
-      );
-      if (!validCount) {
-        onImageCountChange(currentProvider.supportedImageCounts[0].value, {
-          source: "auto",
-        });
-      }
-    }
-
-    if (currentProvider.supportedImageQualities && onQualityChange) {
-      const validQuality = currentProvider.supportedImageQualities.find(
-        (q) => q.value === quality,
-      );
-      if (!validQuality) {
-        const preferredValue = currentProvider.defaultImageQuality || "medium";
-        const preferred = currentProvider.supportedImageQualities.find(
-          (q) => q.value === preferredValue,
-        );
-        onQualityChange(
-          (preferred || currentProvider.supportedImageQualities[0]).value,
-          { source: "auto" },
-        );
-      }
-    }
-
-    if (currentProvider.supportedImageBackgrounds && onBackgroundChange) {
-      const validBackground = currentProvider.supportedImageBackgrounds.find(
-        (item) => item.value === background,
-      );
-      if (!validBackground) {
-        const preferredValue = currentProvider.defaultImageBackground || "auto";
-        const preferred = currentProvider.supportedImageBackgrounds.find(
-          (item) => item.value === preferredValue,
-        );
-        onBackgroundChange(
-          (preferred || currentProvider.supportedImageBackgrounds[0]).value,
-          { source: "auto" },
-        );
-      }
-    }
-
-    // 视频属性（按 provider + mode 过滤后的可选比例，如 MiniMax H3 文生禁 adaptive）
-    if (
-      !ratioFollowsVideo &&
-      selectableVideoAspectRatios?.length &&
-      onVideoAspectRatioChange
-    ) {
-      const validVideoAspectRatio = selectableVideoAspectRatios.find(
-        (ar) => ar.value === videoAspectRatio,
-      );
-      if (!validVideoAspectRatio) {
-        onVideoAspectRatioChange(selectableVideoAspectRatios[0].value, {
-          source: "auto",
-        });
-      }
-    }
-
-    if (
-      !videoEditMode &&
-      !(videoExtendMode && videoDuration === -1) &&
-      currentProvider.supportedVideoDurations &&
-      onVideoDurationChange
-    ) {
-      const supportedDurations = currentProvider.supportedVideoDurations;
-      const validDuration = supportedDurations.find(
-        (d) => d.value === videoDuration,
-      );
-      const inputSeconds = predecessorVideosDuration ?? 0;
-      const durationDisabled =
-        isWan30VideoProvider(provider) &&
-        inputSeconds > 0 &&
-        typeof videoDuration === "number" &&
-        videoDuration !== -1 &&
-        isWan30OutputDurationDisabled(videoDuration, inputSeconds);
-
-      if (!validDuration || durationDisabled) {
-        const defaultDuration = resolveDefaultVideoDuration(currentProvider);
-        let fallbackDuration: number | undefined;
-
-        if (isWan30VideoProvider(provider) && inputSeconds > 0) {
-          const maxAllowed = resolveWan30MaxOutputDuration(inputSeconds);
-          const defaultCandidate = defaultDuration ?? 5;
-          const supportedValues = new Set(
-            supportedDurations.map((d) => d.value),
-          );
-          const candidates = [maxAllowed, defaultCandidate].filter(
-            (value) =>
-              value !== -1 &&
-              supportedValues.has(value) &&
-              !isWan30OutputDurationDisabled(value, inputSeconds),
-          );
-          if (candidates.length > 0) {
-            fallbackDuration = Math.max(...candidates);
-          }
-        }
-
-        if (fallbackDuration == null && !durationDisabled) {
-          fallbackDuration = defaultDuration ?? supportedDurations[0].value;
-        }
-
-        if (
-          fallbackDuration != null &&
-          fallbackDuration !== -1 &&
-          fallbackDuration !== videoDuration
-        ) {
-          onVideoDurationChange(fallbackDuration, {
-            source: "auto",
-          });
-        }
-      }
-    }
-
-    if (draftModeOn && onVideoResolutionChange) {
-      // 样片只能 480p：不按 Provider 默认值纠正
-      if (videoResolution !== SEEDANCE_DRAFT_RESOLUTION) {
-        onVideoResolutionChange(SEEDANCE_DRAFT_RESOLUTION, { source: "auto" });
-      }
-    } else if (selectableVideoResolutions?.length && onVideoResolutionChange) {
-      const validVideoResolution = selectableVideoResolutions.find(
-        (r) => r.value === videoResolution,
-      );
-      if (!validVideoResolution) {
-        const preferred = resolveDefaultVideoResolution(currentProvider);
-        const fallback =
-          selectableVideoResolutions.find((r) => r.value === preferred) ??
-          selectableVideoResolutions[0];
-        onVideoResolutionChange(fallback.value, { source: "auto" });
-      }
-    }
-
-    if (currentProvider.supportedVideoModes && onVideoModeChange) {
-      const validMode = currentProvider.supportedVideoModes.find(
-        (m) => m.value === videoMode,
-      );
-
-      const isVideoContext =
-        typeof videoConnectedImageCount === "number" &&
-        typeof videoConnectedVideoCount === "number";
-      const { imageCount, videoCount, audioCount } = connectedVideoInputCounts;
-
-      if (!validMode) {
-        const targetMode =
-          (isVideoContext
-            ? pickCompatibleVideoMode(
-                currentProvider.supportedVideoModes,
-                { imageCount, videoCount, audioCount },
-                videoMode,
-              )
-            : undefined) ?? currentProvider.supportedVideoModes[0].value;
-        onVideoModeChange(targetMode, { source: "auto" });
-      }
-    }
-
-    if (activeVideoSpec && !currentProvider.supportsVideoSoundToggle && videoHasSound && onVideoHasSoundChange) onVideoHasSoundChange(false,{source:"auto"});
-    if (currentProvider.supportsVideoSoundToggle && onVideoHasSoundChange) {
-      onVideoHasSoundChange(
-        typeof videoHasSound === "boolean"
-          ? videoHasSound
-          : currentProvider.defaultHasSound === true,
-        { source: "auto" },
-      );
-    }
-
-    if (
-      currentProvider.supportedVideoOutputFormats?.length &&
-      onVideoOutputFormatChange
-    ) {
-      const validFormat = currentProvider.supportedVideoOutputFormats.find(
-        (item) => item.value === videoOutputFormat,
-      );
-      if (!validFormat) {
-        onVideoOutputFormatChange(
-          resolveDefaultVideoOutputFormat(currentProvider) ??
-            currentProvider.supportedVideoOutputFormats[0].value,
-          { source: "auto" },
-        );
-      }
-    }
-
-    if (currentProvider.supportedAudioGenres?.length && onAudioGenreChange) {
-      const validGenre = currentProvider.supportedAudioGenres.find(
-        (g) => g.value === audioGenre,
-      );
-      if (!validGenre) {
-        onAudioGenreChange(currentProvider.supportedAudioGenres[0].value, {
-          source: "auto",
-        });
-      }
-    }
-  }, [
+  const {
+    activeVideoSpec,
     currentProvider,
+    selectedDiscountBadge,
     selectableVideoAspectRatios,
-    aspectRatio,
-    onAspectRatioChange,
-    resolution,
-    onResolutionChange,
-    imageCount,
-    onImageCountChange,
-    quality,
-    onQualityChange,
-    background,
-    onBackgroundChange,
-    videoAspectRatio,
-    onVideoAspectRatioChange,
-    videoDuration,
-    onVideoDurationChange,
-    predecessorVideosDuration,
-    provider,
+    selectableVideoResolutions,
     videoEditMode,
     videoExtendMode,
     ratioFollowsVideo,
-    videoResolution,
-    onVideoResolutionChange,
-    selectableVideoResolutions,
-    activeVideoSpec,
+    videoModeSelectorLayout,
+    videoDurationSelectorLayout,
+    imageAspectRatiosForResolution,
+  } = usePanelModelSettings(props, {
+    localMedia,
     draftModeOn,
-    videoMode,
-    onVideoModeChange,
-    videoHasSound,
-    onVideoHasSoundChange,
-    videoOutputFormat,
-    onVideoOutputFormatChange,
-    videoConnectedImageCount,
-    videoConnectedVideoCount,
-    videoConnectedAudioCount,
+    predecessorVideosDuration,
     connectedVideoInputCounts,
-    audioGenre,
-    onAudioGenreChange,
-  ]);
-
+  });
   // 计算实际显示的 provider 值（确保始终有有效值）
   const displayProvider = useMemo(() => {
     if (provider && providers.some((p) => p.id === provider)) {
@@ -1823,7 +1096,9 @@ export function NodeOperationPanel({
   const promptOptimizeBusy = Boolean(promptOptimize?.loading || loading);
   const applyLibraryPrompt = (item: PromptItem) => {
     if (promptLocked) return;
-    const current = (promptEditorRef.current?.getPlainText?.() ?? prompt).trimEnd();
+    const current = (
+      promptEditorRef.current?.getPlainText?.() ?? prompt
+    ).trimEnd();
     onPromptChange(current ? `${current}\n\n${item.prompt}` : item.prompt);
     setLibrarySyncToken((token) => (token ?? 0) + 1);
   };
@@ -1851,36 +1126,45 @@ export function NodeOperationPanel({
       ) : (
         <div className="flex flex-1 min-w-0 flex-wrap items-center gap-2 max-h-48 overflow-y-auto nodrag">
           <TooltipProvider delayDuration={200}>
-            {predecessorInfo?.inputs.map(({ nodeId, nodeType, nodeName, result }) => {
-              if (nodeType !== "textNode") return null;
-              const text = String(result ?? "").trim();
-              return (
-                <Tooltip key={nodeId}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`${t("ops.locatePredecessor")} ${nodeName}`}
-                      className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (expanded) switchPresentationMode(false);
-                        void fitView({ nodes: [{ id: nodeId }], padding: 0.3, duration: 350 });
-                      }}
+            {predecessorInfo?.inputs.map(
+              ({ nodeId, nodeType, nodeName, result }) => {
+                if (nodeType !== "textNode") return null;
+                const text = String(result ?? "").trim();
+                return (
+                  <Tooltip key={nodeId}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`${t("ops.locatePredecessor")} ${nodeName}`}
+                        className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (expanded) switchPresentationMode(false);
+                          void fitView({
+                            nodes: [{ id: nodeId }],
+                            padding: 0.3,
+                            duration: 350,
+                          });
+                        }}
+                      >
+                        <FileText className="size-5" aria-hidden />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="top"
+                      className="z-[99999] max-w-xs [overflow-wrap:anywhere]"
                     >
-                      <FileText className="size-5" aria-hidden />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="z-[99999] max-w-xs [overflow-wrap:anywhere]">
-                    <div className="font-medium">{nodeName}</div>
-                    {text && (
-                      <p className="mt-1 line-clamp-6 whitespace-pre-wrap text-xs text-muted-foreground">
-                        {text}
-                      </p>
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              );
-            })}
+                      <div className="font-medium">{nodeName}</div>
+                      {text && (
+                        <p className="mt-1 line-clamp-6 whitespace-pre-wrap text-xs text-muted-foreground">
+                          {text}
+                        </p>
+                      )}
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              },
+            )}
           </TooltipProvider>
           <DndContext
             sensors={sensors}
@@ -2011,7 +1295,8 @@ export function NodeOperationPanel({
             type="button"
             onClick={() => {
               if (promptOptimizeBusy) return;
-              const latest = promptEditorRef.current?.getPlainText?.() ?? prompt;
+              const latest =
+                promptEditorRef.current?.getPlainText?.() ?? prompt;
               promptOptimize.onOptimize(latest);
             }}
             disabled={promptOptimizeBusy}
@@ -2063,7 +1348,11 @@ export function NodeOperationPanel({
       )}
     >
       {error && status === "failed" && (
-        <NodeFailureNoticeBanner nodeId={nodeId} error={error} expanded={expanded} />
+        <NodeFailureNoticeBanner
+          nodeId={nodeId}
+          error={error}
+          expanded={expanded}
+        />
       )}
       {panelCornerActions}
 
@@ -2116,7 +1405,9 @@ export function NodeOperationPanel({
             expanded && "h-full flex-1",
           )}
           style={
-            expanded ? undefined : { height: promptEditorHeightPx, minHeight: promptResizeMinPx }
+            expanded
+              ? undefined
+              : { height: promptEditorHeightPx, minHeight: promptResizeMinPx }
           }
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -2218,9 +1509,15 @@ export function NodeOperationPanel({
               <div className="shrink-0 pb-2 flex items-center justify-between gap-2">
                 <span className="text-xs text-destructive">
                   {prefixAloneTooLong
-                    ? t("ops.prefixTooLong", { count: audioPromptPrefixChars, max: promptMaxLength })
+                    ? t("ops.prefixTooLong", {
+                        count: audioPromptPrefixChars,
+                        max: promptMaxLength,
+                      })
                     : promptTooLong
-                      ? t("ops.combinedTooLong", { count: combinedAudioChars, max: promptMaxLength })
+                      ? t("ops.combinedTooLong", {
+                          count: combinedAudioChars,
+                          max: promptMaxLength,
+                        })
                       : ""}
                 </span>
                 <span
@@ -2251,10 +1548,14 @@ export function NodeOperationPanel({
         <div className="inline-flex min-h-0 shrink-0 flex-nowrap items-center gap-2">
           {isDraftFinal && onVideoOutputFormatChange ? (
             <div className="flex shrink-0 items-center gap-2">
-              <span className="text-xs text-muted-foreground">{t("ops.outputFormat")}</span>
+              <span className="text-xs text-muted-foreground">
+                {t("ops.outputFormat")}
+              </span>
               <Tabs
                 value={videoOutputFormat === "mov" ? "mov" : "mp4"}
-                onValueChange={(value) => onVideoOutputFormatChange(value, { source: "user" })}
+                onValueChange={(value) =>
+                  onVideoOutputFormatChange(value, { source: "user" })
+                }
               >
                 <TabsList className="h-8 gap-1 rounded-lg bg-muted/45 p-1">
                   {DRAFT_FINAL_OUTPUT_FORMATS.map((format) => (
@@ -2529,7 +1830,9 @@ export function NodeOperationPanel({
                               ·
                             </span>
                           )}
-                          <span className="whitespace-nowrap">{t("ops.native2k")}</span>
+                          <span className="whitespace-nowrap">
+                            {t("ops.native2k")}
+                          </span>
                         </>
                       )}
                     {currentProvider.supportedImageQualities?.length &&
@@ -2612,24 +1915,22 @@ export function NodeOperationPanel({
                               )}, minmax(0, 1fr))`,
                             }}
                           >
-                            {imageAspectRatiosForResolution.map(
-                              (ar) => (
-                                <button
-                                  key={ar.value}
-                                  type="button"
-                                  className={cn(
-                                    "flex w-full flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors",
-                                    aspectRatio === ar.value
-                                      ? "bg-accent text-accent-foreground"
-                                      : "text-muted-foreground hover:bg-muted",
-                                  )}
-                                  onClick={() => onAspectRatioChange(ar.value)}
-                                >
-                                  <AspectRatioIcon value={ar.value} />
-                                  {ar.label}
-                                </button>
-                              ),
-                            )}
+                            {imageAspectRatiosForResolution.map((ar) => (
+                              <button
+                                key={ar.value}
+                                type="button"
+                                className={cn(
+                                  "flex w-full flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors",
+                                  aspectRatio === ar.value
+                                    ? "bg-accent text-accent-foreground"
+                                    : "text-muted-foreground hover:bg-muted",
+                                )}
+                                onClick={() => onAspectRatioChange(ar.value)}
+                              >
+                                <AspectRatioIcon value={ar.value} />
+                                {ar.label}
+                              </button>
+                            ))}
                           </div>
                         </div>
                       </div>
@@ -2801,9 +2102,7 @@ export function NodeOperationPanel({
                                       ? "bg-accent text-accent-foreground"
                                       : "text-muted-foreground hover:bg-muted",
                                   )}
-                                  onClick={() =>
-                                    onBackgroundChange(item.value)
-                                  }
+                                  onClick={() => onBackgroundChange(item.value)}
                                 >
                                   {item.label}
                                 </button>
@@ -2885,14 +2184,17 @@ export function NodeOperationPanel({
                         ratioFollowsVideo
                           ? t("ops.followVideo")
                           : selectableVideoAspectRatios.find(
-                                (ar) => ar.value === videoAspectRatio,
-                              )?.label || t("ops.aspect"),
+                              (ar) => ar.value === videoAspectRatio,
+                            )?.label || t("ops.aspect"),
                       );
                     }
                     if (activeVideoSpec?.billing) {
                       parts.push(billingLabels[activeVideoSpec.billing]);
-                      const estimate=estimateVideoCost(activeVideoSpec.limits,videoDuration??0);
-                      if(estimate)parts.push(estimate);
+                      const estimate = estimateVideoCost(
+                        activeVideoSpec.limits,
+                        videoDuration ?? 0,
+                      );
+                      if (estimate) parts.push(estimate);
                     }
                     if (
                       selectableVideoResolutions?.length &&
@@ -2966,8 +2268,8 @@ export function NodeOperationPanel({
                               {ratioFollowsVideo
                                 ? t("ops.followVideo")
                                 : selectableVideoAspectRatios.find(
-                                      (ar) => ar.value === videoAspectRatio,
-                                    )?.label || t("ops.aspect")}
+                                    (ar) => ar.value === videoAspectRatio,
+                                  )?.label || t("ops.aspect")}
                             </span>
                           </span>
                         </>
@@ -3001,9 +2303,8 @@ export function NodeOperationPanel({
                                 )?.label || t("ops.duration")}
                         </span>
                       </>
-                    ) : ((currentProvider as { omitDuration?: boolean })
-                        ?.omitDuration ||
-                        activeVideoSpec?.omitDuration) ? (
+                    ) : (currentProvider as { omitDuration?: boolean })
+                        ?.omitDuration || activeVideoSpec?.omitDuration ? (
                       <>
                         <span className="shrink-0 text-muted-foreground">
                           ·
@@ -3036,7 +2337,9 @@ export function NodeOperationPanel({
                             className="h-3.5 w-3.5 shrink-0 text-white"
                           />
                           <span className="whitespace-nowrap">
-                            {videoHasSound ? t("ops.soundOn") : t("ops.soundOff")}
+                            {videoHasSound
+                              ? t("ops.soundOn")
+                              : t("ops.soundOff")}
                           </span>
                         </>
                       )}
@@ -3167,28 +2470,26 @@ export function NodeOperationPanel({
                               )}, minmax(0, 1fr))`,
                             }}
                           >
-                            {selectableVideoAspectRatios.map(
-                              (ar) => (
-                                <button
-                                  key={ar.value}
-                                  type="button"
-                                  className={cn(
-                                    "flex w-full flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors disabled:opacity-50",
-                                    videoAspectRatio === ar.value
-                                      ? "bg-accent text-accent-foreground"
-                                      : "text-muted-foreground hover:bg-muted",
-                                  )}
-                                  onClick={() =>
-                                    onVideoAspectRatioChange(ar.value, {
-                                      source: "user",
-                                    })
-                                  }
-                                >
-                                  <AspectRatioIcon value={ar.value} />
-                                  {ar.label}
-                                </button>
-                              ),
-                            )}
+                            {selectableVideoAspectRatios.map((ar) => (
+                              <button
+                                key={ar.value}
+                                type="button"
+                                className={cn(
+                                  "flex w-full flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-medium transition-colors disabled:opacity-50",
+                                  videoAspectRatio === ar.value
+                                    ? "bg-accent text-accent-foreground"
+                                    : "text-muted-foreground hover:bg-muted",
+                                )}
+                                onClick={() =>
+                                  onVideoAspectRatioChange(ar.value, {
+                                    source: "user",
+                                  })
+                                }
+                              >
+                                <AspectRatioIcon value={ar.value} />
+                                {ar.label}
+                              </button>
+                            ))}
                           </div>
                         </div>
                       </div>
@@ -3230,37 +2531,36 @@ export function NodeOperationPanel({
                               )}, minmax(0, 1fr))`,
                             }}
                           >
-                            {selectableVideoResolutions.map(
-                              (r) => {
-                                const lockedByDraft =
-                                  draftModeOn && r.value !== SEEDANCE_DRAFT_RESOLUTION;
-                                return (
-                                  <button
-                                    key={r.value}
-                                    type="button"
-                                    disabled={lockedByDraft}
-                                    title={
-                                      lockedByDraft
-                                        ? t("seedanceDraft.lockedResolution")
-                                        : undefined
-                                    }
-                                    className={cn(
-                                      "w-full rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                                      videoResolution === r.value
-                                        ? "bg-accent text-accent-foreground"
-                                        : "text-muted-foreground hover:bg-muted",
-                                    )}
-                                    onClick={() =>
-                                      onVideoResolutionChange(r.value, {
-                                        source: "user",
-                                      })
-                                    }
-                                  >
-                                    {r.label}
-                                  </button>
-                                );
-                              },
-                            )}
+                            {selectableVideoResolutions.map((r) => {
+                              const lockedByDraft =
+                                draftModeOn &&
+                                r.value !== SEEDANCE_DRAFT_RESOLUTION;
+                              return (
+                                <button
+                                  key={r.value}
+                                  type="button"
+                                  disabled={lockedByDraft}
+                                  title={
+                                    lockedByDraft
+                                      ? t("seedanceDraft.lockedResolution")
+                                      : undefined
+                                  }
+                                  className={cn(
+                                    "w-full rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                                    videoResolution === r.value
+                                      ? "bg-accent text-accent-foreground"
+                                      : "text-muted-foreground hover:bg-muted",
+                                  )}
+                                  onClick={() =>
+                                    onVideoResolutionChange(r.value, {
+                                      source: "user",
+                                    })
+                                  }
+                                >
+                                  {r.label}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       </div>
@@ -3276,34 +2576,81 @@ export function NodeOperationPanel({
                     </div>
                   ) : currentProvider.supportedVideoDurations?.length &&
                     onVideoDurationChange ? (
-                      <div className="space-y-2.5">
-                        <div className="text-xs font-semibold text-muted-foreground">
-                          {t("ops.duration")}
-                        </div>
-                        {videoExtendMode ? (
-                          <button
-                            type="button"
-                            aria-pressed={videoDuration === -1}
-                            className={cn(
-                              "w-full rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors",
-                              videoDuration === -1
-                                ? "bg-accent text-accent-foreground"
-                                : "bg-muted/45 text-muted-foreground hover:bg-muted",
-                            )}
-                            onClick={() =>
-                              onVideoDurationChange(-1, { source: "user" })
-                            }
-                          >
-                            {t("ops.smartDuration")}
-                          </button>
-                        ) : null}
-                        {videoDurationSelectorLayout === "scroll" ? (
-                          <HorizontalChipScroller
-                            activeKey={
-                              videoDuration != null
-                                ? String(videoDuration)
-                                : undefined
-                            }
+                    <div className="space-y-2.5">
+                      <div className="text-xs font-semibold text-muted-foreground">
+                        {t("ops.duration")}
+                      </div>
+                      {videoExtendMode ? (
+                        <button
+                          type="button"
+                          aria-pressed={videoDuration === -1}
+                          className={cn(
+                            "w-full rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors",
+                            videoDuration === -1
+                              ? "bg-accent text-accent-foreground"
+                              : "bg-muted/45 text-muted-foreground hover:bg-muted",
+                          )}
+                          onClick={() =>
+                            onVideoDurationChange(-1, { source: "user" })
+                          }
+                        >
+                          {t("ops.smartDuration")}
+                        </button>
+                      ) : null}
+                      {videoDurationSelectorLayout === "scroll" ? (
+                        <HorizontalChipScroller
+                          activeKey={
+                            videoDuration != null
+                              ? String(videoDuration)
+                              : undefined
+                          }
+                        >
+                          {currentProvider.supportedVideoDurations.map((d) => {
+                            const disabled =
+                              isWan30VideoProvider(provider) &&
+                              (predecessorVideosDuration ?? 0) > 0 &&
+                              isWan30OutputDurationDisabled(
+                                d.value,
+                                predecessorVideosDuration ?? 0,
+                              );
+                            return (
+                              <button
+                                key={d.value}
+                                type="button"
+                                data-chip-key={String(d.value)}
+                                disabled={disabled}
+                                aria-pressed={videoDuration === d.value}
+                                className={cn(
+                                  horizontalChipClassName,
+                                  videoDuration === d.value
+                                    ? "bg-accent text-accent-foreground"
+                                    : "text-muted-foreground hover:bg-muted",
+                                  disabled && "cursor-not-allowed opacity-50",
+                                )}
+                                onClick={
+                                  disabled
+                                    ? undefined
+                                    : () =>
+                                        onVideoDurationChange(d.value, {
+                                          source: "user",
+                                        })
+                                }
+                              >
+                                {d.label}
+                              </button>
+                            );
+                          })}
+                        </HorizontalChipScroller>
+                      ) : (
+                        <div className="relative overflow-hidden rounded-xl bg-muted/45 p-1">
+                          <div
+                            className="grid gap-1"
+                            style={{
+                              gridTemplateColumns: `repeat(${Math.max(
+                                currentProvider.supportedVideoDurations.length,
+                                1,
+                              )}, minmax(0, 1fr))`,
+                            }}
                           >
                             {currentProvider.supportedVideoDurations.map(
                               (d) => {
@@ -3318,11 +2665,10 @@ export function NodeOperationPanel({
                                   <button
                                     key={d.value}
                                     type="button"
-                                    data-chip-key={String(d.value)}
                                     disabled={disabled}
                                     aria-pressed={videoDuration === d.value}
                                     className={cn(
-                                      horizontalChipClassName,
+                                      "w-full min-w-0 rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors",
                                       videoDuration === d.value
                                         ? "bg-accent text-accent-foreground"
                                         : "text-muted-foreground hover:bg-muted",
@@ -3343,72 +2689,21 @@ export function NodeOperationPanel({
                                 );
                               },
                             )}
-                          </HorizontalChipScroller>
-                        ) : (
-                          <div className="relative overflow-hidden rounded-xl bg-muted/45 p-1">
-                            <div
-                              className="grid gap-1"
-                              style={{
-                                gridTemplateColumns: `repeat(${Math.max(
-                                  currentProvider.supportedVideoDurations
-                                    .length,
-                                  1,
-                                )}, minmax(0, 1fr))`,
-                              }}
-                            >
-                              {currentProvider.supportedVideoDurations.map(
-                                (d) => {
-                                  const disabled =
-                                    isWan30VideoProvider(provider) &&
-                                    (predecessorVideosDuration ?? 0) > 0 &&
-                                    isWan30OutputDurationDisabled(
-                                      d.value,
-                                      predecessorVideosDuration ?? 0,
-                                    );
-                                  return (
-                                    <button
-                                      key={d.value}
-                                      type="button"
-                                      disabled={disabled}
-                                      aria-pressed={videoDuration === d.value}
-                                      className={cn(
-                                        "w-full min-w-0 rounded-lg px-2 py-2 text-center text-xs font-medium transition-colors",
-                                        videoDuration === d.value
-                                          ? "bg-accent text-accent-foreground"
-                                          : "text-muted-foreground hover:bg-muted",
-                                        disabled &&
-                                          "cursor-not-allowed opacity-50",
-                                      )}
-                                      onClick={
-                                        disabled
-                                          ? undefined
-                                          : () =>
-                                              onVideoDurationChange(d.value, {
-                                                source: "user",
-                                              })
-                                      }
-                                    >
-                                      {d.label}
-                                    </button>
-                                  );
-                                },
-                              )}
-                            </div>
                           </div>
-                        )}
-                      </div>
-                    ) : ((currentProvider as { omitDuration?: boolean })
-                        ?.omitDuration ||
-                        activeVideoSpec?.omitDuration) ? (
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-semibold text-muted-foreground">
-                          {t("ops.duration")}
                         </div>
-                        <div className="rounded-lg border border-border/40 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-                          按次一口价（固定规格，无需指定时长）
-                        </div>
+                      )}
+                    </div>
+                  ) : (currentProvider as { omitDuration?: boolean })
+                      ?.omitDuration || activeVideoSpec?.omitDuration ? (
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-semibold text-muted-foreground">
+                        {t("ops.duration")}
                       </div>
-                    ) : null}
+                      <div className="rounded-lg border border-border/40 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                        按次一口价（固定规格，无需指定时长）
+                      </div>
+                    </div>
+                  ) : null}
                   {currentProvider.supportedVideoOutputFormats?.length &&
                     onVideoOutputFormatChange && (
                       <div className="space-y-2.5">
@@ -3514,7 +2809,9 @@ export function NodeOperationPanel({
                 >
                   <span className="flex flex-nowrap items-center gap-1 text-left">
                     <Settings2 className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                    <span className="shrink-0 whitespace-nowrap">{t("ops.tone")}</span>
+                    <span className="shrink-0 whitespace-nowrap">
+                      {t("ops.tone")}
+                    </span>
                     <span className="shrink-0 text-muted-foreground">·</span>
                     <span className="shrink-0 whitespace-nowrap">
                       {currentProvider.supportedAudioGenres?.find(
@@ -3678,10 +2975,10 @@ export function NodeOperationPanel({
             isDraftFinal
               ? t("ops.send")
               : promptOptimize?.loading
-              ? t("ops.optimizing")
-              : predecessorInfo && predecessorInfo.hasUnfinished
-                ? t("ops.predecessorBusy")
-                : t("ops.send")
+                ? t("ops.optimizing")
+                : predecessorInfo && predecessorInfo.hasUnfinished
+                  ? t("ops.predecessorBusy")
+                  : t("ops.send")
           }
         />
       </div>
@@ -3692,7 +2989,6 @@ export function NodeOperationPanel({
           <span className="text-yellow-600">⚠️ {t("ops.predecessorBusy")}</span>
         </div>
       )}
-
     </div>
   );
 
@@ -3813,11 +3109,14 @@ export function NodeOperationPanel({
             onMouseDown={(e) => e.preventDefault()} // 防止编辑器失焦
           >
             <p className="text-xs text-muted-foreground px-2 py-1.5 font-medium">
-              {t("ops.connectedNodes")}{atQuery ? t("ops.querySuffix", { query: atQuery }) : ""}
+              {t("ops.connectedNodes")}
+              {atQuery ? t("ops.querySuffix", { query: atQuery }) : ""}
             </p>
             {filteredAtMenuSources.length === 0 ? (
               <p className="text-xs text-muted-foreground px-2 py-2">
-                {atMenuSources.length === 0 ? t("ops.noNodes") : t("ops.noMatch")}
+                {atMenuSources.length === 0
+                  ? t("ops.noNodes")
+                  : t("ops.noMatch")}
               </p>
             ) : (
               <div
@@ -4022,7 +3321,10 @@ export function NodeOperationPanel({
               className="absolute bottom-0 right-0 z-30 flex size-4 cursor-nwse-resize items-center justify-center nodrag nopan nowheel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{ touchAction: "none" }}
             >
-              <ResizeHandleIcon aria-hidden className="text-muted-foreground/60" />
+              <ResizeHandleIcon
+                aria-hidden
+                className="text-muted-foreground/60"
+              />
             </div>
           </DialogContent>
         </Dialog>
@@ -4071,438 +3373,3 @@ export function NodeOperationPanel({
     </>
   );
 }
-
-interface SortableMediaItemProps {
-  id: string;
-  type: "image" | "video" | "audio";
-  url: string;
-  index: number;
-  sourceNodeId?: string;
-  targetNodeId?: string;
-  onDelete?: (url: string) => void;
-  onSwap?: () => void;
-}
-
-function HoverImage({ url }: { url: string }) {
-  const [fallbackSrc, setFallbackSrc] = useState<string | null>(null);
-  const triedFallbackRef = useRef(false);
-
-  return (
-    <img
-      src={fallbackSrc ?? url}
-      alt=""
-      className="w-full max-h-[340px] object-contain block bg-zinc-950"
-      draggable={false}
-      onError={() => {
-        if (triedFallbackRef.current) return;
-        triedFallbackRef.current = true;
-        void getOssAccessibleUrl(url).then((next) => {
-          if (next && next !== url) setFallbackSrc(next);
-        });
-      }}
-    />
-  );
-}
-
-function HoverVideo({ url }: { url: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [fallbackSrc, setFallbackSrc] = useState<string | null>(null);
-  const triedFallbackRef = useRef(false);
-  const src = fallbackSrc ?? url;
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const start = async () => {
-      try {
-        await video.play();
-      } catch {
-        video.muted = true;
-        try {
-          await video.play();
-        } catch {
-          // 保留原生控件
-        }
-      }
-    };
-    void start();
-    return () => {
-      video.pause();
-    };
-  }, [src]);
-
-  return (
-    <video
-      ref={videoRef}
-      src={src}
-      className="w-full max-h-[340px] object-contain block bg-zinc-950"
-      playsInline
-      autoPlay
-      controls
-      loop
-      preload="auto"
-      onError={() => {
-        if (triedFallbackRef.current) return;
-        triedFallbackRef.current = true;
-        void getOssAccessibleUrl(url).then((next) => {
-          if (next && next !== url) setFallbackSrc(next);
-        });
-      }}
-    />
-  );
-}
-
-function MediaHoverPreviewPortal({
-  type,
-  url,
-  anchorRect,
-  sourceNodeId,
-  onMouseEnter,
-  onMouseLeave,
-  onSwap,
-}: {
-  type: "image" | "video" | "audio";
-  url: string;
-  anchorRect: DOMRect;
-  sourceNodeId?: string;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
-  onSwap?: () => void;
-}) {
-  const t = useTranslations("flow");
-  const { fitView, getNode } = useReactFlow();
-  const POPUP_W = 240;
-  const POPUP_GAP = 8;
-
-  const spaceAbove = anchorRect.top;
-  const showAbove = spaceAbove > 280;
-  const top = showAbove ? anchorRect.top : anchorRect.bottom;
-
-  let left = anchorRect.left;
-  if (typeof window !== "undefined") {
-    left = Math.max(8, Math.min(left, window.innerWidth - POPUP_W - 8));
-  }
-
-  const handleLocate = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!sourceNodeId) return;
-    const node = getNode(sourceNodeId);
-    if (node) {
-      fitView({
-        nodes: [{ id: sourceNodeId }],
-        padding: 0.3,
-        duration: 350,
-      });
-    }
-  };
-
-  const handleSwap = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onSwap?.();
-  };
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <div
-      style={{
-        position: "fixed",
-        top,
-        left,
-        width: POPUP_W,
-        zIndex: 99999,
-        transform: showAbove ? "translateY(-100%)" : "none",
-        paddingTop: showAbove ? 0 : POPUP_GAP,
-        paddingBottom: showAbove ? POPUP_GAP : 0,
-      }}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-      className="nodrag nopan nowheel"
-    >
-      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-zinc-950 shadow-2xl">
-        {type === "image" && <HoverImage url={url} />}
-        {type === "video" && <HoverVideo url={url} />}
-        {type === "audio" && (
-          <div className="relative h-28 w-full bg-zinc-900 p-2 flex items-center justify-center">
-            <AudioWaveform src={url} autoPlay barColor="#22d3ee" />
-          </div>
-        )}
-
-        {/* 悬停大图右下角操作按钮：定位节点 与 替换参考 */}
-        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 z-10">
-          {sourceNodeId ? (
-            <button
-              type="button"
-              title={t("ops.locatePredecessor")}
-              aria-label={t("ops.locatePredecessor")}
-              onClick={handleLocate}
-              className="size-8 flex items-center justify-center rounded-full bg-zinc-900/85 hover:bg-zinc-800 text-white backdrop-blur-md border border-white/20 transition-colors shadow-md cursor-pointer"
-            >
-              <Crosshair className="size-4" />
-            </button>
-          ) : null}
-          {onSwap ? (
-            <button
-              type="button"
-              title={t("ops.swapReference")}
-              aria-label={t("ops.swapReference")}
-              onClick={handleSwap}
-              className="size-8 flex items-center justify-center rounded-full bg-zinc-900/85 hover:bg-zinc-800 text-white backdrop-blur-md border border-white/20 transition-colors shadow-md cursor-pointer"
-            >
-              <ArrowLeftRight className="size-4" />
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-function SortableMediaItemInner({
-  id,
-  type,
-  url,
-  index,
-  sourceNodeId,
-  onDelete,
-  onSwap,
-}: SortableMediaItemProps) {
-  const t = useTranslations("flow");
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
-
-  const [isHovered, setIsHovered] = useState(false);
-  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const itemRef = useRef<HTMLDivElement | null>(null);
-  const closeTimerRef = useRef<number | null>(null);
-
-  const clearCloseTimer = () => {
-    if (closeTimerRef.current != null) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => clearCloseTimer, []);
-
-  const handleMouseEnter = () => {
-    if (isDragging) return;
-    clearCloseTimer();
-    if (itemRef.current) {
-      setAnchorRect(itemRef.current.getBoundingClientRect());
-      setIsHovered(true);
-    }
-  };
-
-  const handleMouseLeave = () => {
-    clearCloseTimer();
-    closeTimerRef.current = window.setTimeout(() => {
-      setIsHovered(false);
-      setAnchorRect(null);
-    }, 180);
-  };
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition: isDragging ? undefined : transition,
-    willChange: transform ? "transform" : "auto",
-  };
-
-  const setCombinedRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      setNodeRef(node);
-      itemRef.current = node;
-    },
-    [setNodeRef],
-  );
-
-  /** 右上角删除按钮：悬浮时显示黑底白叉徽标 */
-  const deleteBtn = onDelete ? (
-    <button
-      type="button"
-      title={t("ops.delete") ?? "删除"}
-      aria-label={t("ops.delete") ?? "删除"}
-      className="absolute -top-1.5 -right-1.5 z-20 size-5 flex items-center justify-center rounded-full bg-black text-white/90 hover:text-white border border-zinc-700/60 shadow-md opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onDelete(url);
-      }}
-    >
-      <X className="size-3 stroke-[2.5]" />
-    </button>
-  ) : null;
-
-  /** 左上角圆形序号徽标 */
-  const indexBadge = (
-    <div className="absolute top-1 left-1 z-10 size-4.5 rounded-full bg-black/60 backdrop-blur-xs flex items-center justify-center text-[10px] font-medium text-white select-none pointer-events-none">
-      {index + 1}
-    </div>
-  );
-
-  const itemBorderClass = cn(
-    "relative size-12 shrink-0 rounded-lg overflow-visible border transition-all duration-150 group cursor-grab active:cursor-grabbing",
-    isHovered
-      ? "border-[#c4d6f4] ring-1 ring-[#c4d6f4]"
-      : "border-border/50 hover:border-[#c4d6f4] hover:ring-1 hover:ring-[#c4d6f4]",
-    isDragging && "opacity-60",
-  );
-
-  if (type === "image") {
-    return (
-      <div
-        ref={setCombinedRef}
-        style={style}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        className={itemBorderClass}
-        {...attributes}
-        {...listeners}
-      >
-        <div className="size-full rounded-lg overflow-hidden relative">
-          <Image
-            src={url}
-            alt={t("ops.upstreamImage", { index: index + 1 })}
-            fill
-            className="object-cover pointer-events-none"
-            unoptimized
-          />
-        </div>
-        {indexBadge}
-        {deleteBtn}
-        {isHovered && anchorRect && !isDragging ? (
-          <MediaHoverPreviewPortal
-            type="image"
-            url={url}
-            anchorRect={anchorRect}
-            sourceNodeId={sourceNodeId}
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={handleMouseLeave}
-            onSwap={onSwap}
-          />
-        ) : null}
-      </div>
-    );
-  }
-
-  if (type === "audio") {
-    const bars = [3, 6, 10, 14, 10, 7, 12, 9, 5, 8, 13, 6, 4];
-    return (
-      <div
-        ref={setCombinedRef}
-        style={style}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        className={itemBorderClass}
-        {...attributes}
-        {...listeners}
-      >
-        <div className="size-full rounded-lg overflow-hidden relative bg-zinc-900">
-          <svg
-            className="absolute inset-0 w-full h-full"
-            viewBox="0 0 80 80"
-            preserveAspectRatio="none"
-          >
-            {bars.map((h, i) => {
-              const barW = 4;
-              const gap = 2;
-              const totalW = bars.length * (barW + gap) - gap;
-              const startX = (80 - totalW) / 2;
-              const x = startX + i * (barW + gap);
-              const barH = h * 3;
-              const y = (80 - barH) / 2;
-              return (
-                <rect
-                  key={i}
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={barH}
-                  rx={2}
-                  fill="#22d3ee"
-                  fillOpacity={0.8}
-                />
-              );
-            })}
-          </svg>
-        </div>
-        {indexBadge}
-        {deleteBtn}
-        {isHovered && anchorRect && !isDragging ? (
-          <MediaHoverPreviewPortal
-            type="audio"
-            url={url}
-            anchorRect={anchorRect}
-            sourceNodeId={sourceNodeId}
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={handleMouseLeave}
-            onSwap={onSwap}
-          />
-        ) : null}
-      </div>
-    );
-  }
-
-  // video
-  return (
-    <div
-      ref={setCombinedRef}
-      style={style}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      className={itemBorderClass}
-      {...attributes}
-      {...listeners}
-    >
-      <div className="size-full rounded-lg overflow-hidden relative">
-        <video
-          src={url}
-          className="w-full h-full object-cover pointer-events-none"
-          muted
-          playsInline
-          preload="metadata"
-        />
-        <div className="absolute inset-0 bg-black/40 flex items-center justify-center pointer-events-none">
-          <span className="flex size-5 items-center justify-center rounded-full bg-black/60 text-white text-[10px] pl-0.5">
-            ▶
-          </span>
-        </div>
-      </div>
-      {indexBadge}
-      {deleteBtn}
-      {isHovered && anchorRect && !isDragging ? (
-        <MediaHoverPreviewPortal
-          type="video"
-          url={url}
-          anchorRect={anchorRect}
-          sourceNodeId={sourceNodeId}
-          onMouseEnter={clearCloseTimer}
-          onMouseLeave={handleMouseLeave}
-          onSwap={onSwap}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-const SortableMediaItem = memo(SortableMediaItemInner);
-
-function buildStableMediaIds(
-  urls: string[],
-  prefix: "image" | "video" | "audio",
-): string[] {
-  const occurrenceMap = new Map<string, number>();
-  return urls.map((url) => {
-    const count = occurrenceMap.get(url) ?? 0;
-    occurrenceMap.set(url, count + 1);
-    return `${prefix}-${url}-${count}`;
-  });
-}
-

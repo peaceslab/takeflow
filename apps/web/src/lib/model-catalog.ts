@@ -1,3 +1,5 @@
+import { cleanProtocolHints, defaultProtocol, modelRoute } from "./model-routing";
+export { defaultProtocol, looksLikeOfficialPassthrough } from "./model-routing";
 import { historyOf, type VideoRevision } from "./video-policy";
 import { cleanLimits, resolveVideoSpec, type VideoLimits } from "./video-limits";
 import { MEDIA_PROTOCOLS, type AudioProtocolId, type ImageProtocolId, type VideoProtocolId } from "@/providers/protocols";
@@ -14,6 +16,7 @@ export type ModelSource = "fetched" | "manual";
 export type CatalogModel = {
   fetchedCapability?: ModelCapability;
   voices?: string[];
+  protocolHints?: ModelProtocol[];
   videoHistory?: VideoRevision[];
   videoUpdatedAt?: number;
   videoLimits?: VideoLimits;
@@ -61,77 +64,6 @@ export function protocolLabel(protocol: ModelProtocol) {
   return MODEL_PROTOCOLS.find((item) => item.id === protocol)?.label || protocol;
 }
 
-/** 官方渠道各有固定协议；中转和自定义渠道按模型名猜，用户可以在设置里改。 */
-const CHANNEL_PROTOCOLS: Partial<Record<string, { image: ImageProtocolId; video: VideoProtocolId }>> = {
-  ark: { image: "ark-image", video: "ark-video" },
-  dashscope: { image: "dashscope-image", video: "dashscope-video" },
-  kling: { image: "kling-image", video: "kling-video" },
-  gemini: { image: "gemini-image", video: "gemini-video" },
-  fal: { image: "fal-image", video: "fal-video" },
-  replicate: { image: "replicate-image", video: "replicate-video" },
-};
-
-/** 语音渠道各有自己的接口，没有登记时按 OpenAI 兼容语音处理。 */
-const AUDIO_PROTOCOLS: Partial<Record<string, ModelProtocol>> = {
-  manju: "media-audio",
-  openrouter: "openrouter-speech",
-  gemini: "gemini-speech",
-  fal: "fal-audio",
-  replicate: "replicate-audio",
-};
-
-/** 名称里带这些标记时，先按厂商官方接口猜；猜错了由用户在设置里改。 */
-const OFFICIAL_PASSTHROUGH = /(?:^|[-_./\s])(official|guanfang)(?:$|[-_./\s])|官转|官方/i;
-
-export function looksLikeOfficialPassthrough(id: string) {
-  return OFFICIAL_PASSTHROUGH.test(id);
-}
-
-function officialPassthroughProtocol(
-  channelId: string,
-  capability: ModelCapability,
-  id: string,
-): ModelProtocol | null {
-  if (CHANNEL_PROTOCOLS[channelId] || !looksLikeOfficialPassthrough(id)) return null;
-  if (capability === "video" && /seedance|doubao|^ep-/i.test(id)) return "ark-video";
-  if (capability === "image" && /seedream/i.test(id)) return "ark-image";
-  return null;
-}
-
-function guessedProtocol(channelId: string, capability: ModelCapability, id: string, saved?: ModelProtocol) {
-  const recommended = defaultProtocol(channelId, capability, id);
-  if (capability === "video" && ["token75", "openrouter"].includes(channelId)) return recommended;
-  if (saved === "openai-speech" && capability === "audio") return recommended;
-  if (saved === "openai-images" && ["openrouter-image", "chat-image", "gemini-relay-image"].includes(recommended)) return recommended;
-  if (saved && protocolsFor(capability).some((item) => item.id === saved)) return saved;
-  return recommended;
-}
-
-export function defaultProtocol(channelId: string, capability: ModelCapability, id: string): ModelProtocol {
-  // 未分类模型不预设协议，真正提交时按节点用途在 resolveModelTarget 里现算。
-  if (capability === "unknown" || capability === "chat") return "openai-chat";
-  if (channelId === "token75" && capability === "audio" && id === "seed-tts-3") return "token75-audio";
-  if (capability === "audio" && channelId === "dashscope" && /^qwen(?:3)?-tts(?:-flash)?(?:-\d{4}-\d{2}-\d{2})?$/i.test(id)) {
-    return "dashscope-speech";
-  }
-  if (capability === "audio") return AUDIO_PROTOCOLS[channelId] || "openai-speech";
-  if (channelId === "openrouter" && capability === "image") return "openrouter-image";
-  if (channelId === "token75" && capability === "video") return "token75-video";
-  if (channelId === "openrouter" && capability === "video") return "openrouter-video";
-  if (channelId === "token75" && capability === "image" && id === "gpt-image-2") return "chat-image";
-  const official = CHANNEL_PROTOCOLS[channelId];
-  if (official) return official[capability];
-  const passthrough = officialPassthroughProtocol(channelId, capability, id);
-  if (passthrough) return passthrough;
-  if (capability === "image") {
-    if (channelId === "manju") return "media-image";
-    if (channelId !== "openai" && /gemini|nano[-_\s]?banana/i.test(id)) return "gemini-relay-image";
-    return "openai-images";
-  }
-  if (channelId === "manju" && /seedance|doubao|^ep-/i.test(id)) return "ark-video";
-  return channelId === "manju" ? "media-video" : "openai-video";
-}
-
 function isCapability(value: unknown): value is ModelCapability {
   return (
     value === "chat" || value === "image" || value === "video" || value === "audio" || value === "unknown"
@@ -154,9 +86,8 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
     ? (rec.protocol as ModelProtocol)
     : undefined;
   const protocolPinned = rec.protocolPinned === true && !!savedProtocol;
-  const protocol = protocolPinned && savedProtocol
-    ? savedProtocol
-    : guessedProtocol(channelId, capability, id, savedProtocol);
+  const protocolHints = cleanProtocolHints(rec.protocolHints);
+  const { protocol } = modelRoute(channelId, { id, capability, protocol: savedProtocol, protocolPinned, protocolHints });
   const name = typeof rec.name === "string" ? rec.name.trim() : "";
   return {
     id,
@@ -169,6 +100,7 @@ function normalizeModel(raw: unknown, channelId: string, fallback: ModelCapabili
     videoCatalog: cleanLimits(rec.videoCatalog),
     capability,
     protocol,
+    protocolHints,
     protocolPinned: protocolPinned || undefined,
     capabilityPinned: capabilityPinned || undefined,
     enabled: Boolean(rec.enabled),
@@ -202,23 +134,7 @@ export function mergeFetchedModels(
   const byId = new Map(fetched.map(item=>[item.id,item]));
   const fetchedIds = new Set(fetched.map((item) => item.id));
   const kept = existing
-    .filter((model) => model.source !== "fetched" || model.enabled || fetchedIds.has(model.id))
-    .map((model) => {
-      if (model.source === "fetched" && !model.capabilityPinned) {
-        const capability = capabilityFromModelMeta(byId.get(model.id)?.type) ?? model.fetchedCapability ?? guessCapability(model.id);
-        return {
-          ...model,
-          capability,
-          protocolPinned: model.protocolPinned && capability === model.capability || undefined,
-          protocol: model.protocolPinned && capability === model.capability
-            ? model.protocol
-            : guessedProtocol(channelId, capability, model.id, model.protocol),
-        };
-      }
-      return model.protocolPinned
-        ? model
-        : { ...model, protocol: guessedProtocol(channelId, model.capability, model.id, model.protocol) };
-    });
+    .filter(model => model.source !== "fetched" || model.enabled || model.protocolPinned || model.capabilityPinned || model.videoLimits || fetchedIds.has(model.id));
   const seen = new Set(kept.map((model) => model.id));
   let added = 0;
   for (const item of fetched) {
@@ -236,15 +152,23 @@ export function mergeFetchedModels(
     });
     added += 1;
   }
-  return { models: kept.map(model=>{
-    const info=byId.get(model.id);
+  const models = kept.map(model => {
+    const info = byId.get(model.id);
     if (!info) return model;
-    return {...model,
+    const fetchedCapability = capabilityFromModelMeta(info.type) ?? model.fetchedCapability;
+    const capability = model.source === "fetched" && !model.capabilityPinned
+      ? fetchedCapability ?? guessCapability(model.id) : model.capability;
+    const next = {
+      ...model, capability, fetchedCapability,
+      protocolHints: cleanProtocolHints(info.protocolHints) ?? model.protocolHints,
+      protocolPinned: (model.protocolPinned && model.capability === capability) || undefined,
       voices: info.voices ?? model.voices,
-      fetchedCapability:capabilityFromModelMeta(info.type) ?? model.fetchedCapability,
-      name:model.source==="fetched" && info.name ? info.name : model.name,
-      videoCatalog:info.videoCatalog ?? model.videoCatalog};
-  }), added };
+      name: model.source === "fetched" && info.name ? info.name : model.name,
+      videoCatalog: info.videoCatalog ?? model.videoCatalog,
+    };
+    return { ...next, protocol: modelRoute(channelId, next).protocol };
+  });
+  return {models, added};
 }
 
 export function upsertManualModel(existing: CatalogModel[], id: string, name: string, channelId: string) {
@@ -277,13 +201,13 @@ export function setModelCapability(model: CatalogModel, capability: ModelCapabil
     ...model,
     capability,
     capabilityPinned: true,
-    protocol: defaultProtocol(channelId, capability, model.id),
+    protocol: modelRoute(channelId, { ...model, capability, protocolPinned: undefined }).protocol,
     protocolPinned: undefined,
   };
 }
 
 export function setModelProtocol(model: CatalogModel, protocol: ModelProtocol): CatalogModel {
-  return { ...model, protocol, protocolPinned: true };
+  return { ...model, protocol, protocolPinned: true, capabilityPinned: true };
 }
 
 export type CatalogChannel = {
@@ -359,7 +283,7 @@ export function modelOptions(settings: ChannelSettingsState, capability: ModelCa
             value: selectionValue(channel.id, model.id),
             channelId: channel.id,
             channelName: channel.name,
-            model: model.capability === "unknown" ? { ...model, protocol: defaultProtocol(channel.id, capability, model.id) } : model,
+            model: model.capability === "unknown" ? { ...model, protocol: modelRoute(channel.id, {...model, capability}).protocol } : model,
           }))
       : [],
   );
@@ -439,6 +363,7 @@ export function resolveModelTarget(
   if (model.capability !== capability && model.capability !== "unknown") {
     return { ok: false, error: `模型 ${model.name} 的用途不是当前生成类型，请重新选择模型。` };
   }
+  const protocol = model.capability === "unknown" ? modelRoute(channel.id, {...model, capability}).protocol : model.protocol;
   return {
     ok: true,
     target: {
@@ -446,13 +371,13 @@ export function resolveModelTarget(
       channelName: channel.name,
       ...(capability === "video" ? {
         videoLimits: resolveVideoSpec({
-          id: model.id, title: model.name, protocol: model.protocol, channel: channel.id,
+          id: model.id, title: model.name, protocol, channel: channel.id,
           catalog: model.videoCatalog, overrides: model.videoLimits,
         }).limits,
         videoModelId: model.id,
       } : {}),
       // 未分类模型还没有确定协议，按当前节点用途现算一个默认协议。
-      protocol: model.capability === "unknown" ? defaultProtocol(channel.id, capability, model.id) : model.protocol,
+      protocol,
       baseUrl: capability === "chat" ? chatBase(channel) : channel.baseUrl,
       apiKey: channel.apiKey,
     },

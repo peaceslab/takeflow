@@ -1,5 +1,7 @@
 "use client";
 
+import { automaticProtocol, modelRoute } from "@/lib/model-routing";
+
 import { VideoPolicyManager } from "./video-policy-manager";
 import { reviseVideo } from "@/lib/video-policy";
 import { cleanLimits, type VideoLimits } from "@/lib/video-limits";
@@ -141,7 +143,11 @@ export function ModelCatalogEditor({
             if (!Object.hasOwn(catalog,model.id)) continue;
             model.videoCatalog=cleanLimits(catalog[model.id]);
             model.fetchedCapability="video";
-            if(!model.capabilityPinned && model.source==="fetched"){ model.capability="video"; if(!model.protocolPinned) model.protocol="token75-video"; }
+            if (!model.capabilityPinned && model.source === "fetched") {
+              if (model.capability !== "video") model.protocolPinned = undefined;
+              model.capability = "video";
+              model.protocol = modelRoute(channelId, model).protocol;
+            }
             matched++;
           }
           sync = ` 已同步 ${matched} 个视频模型的规格。`;
@@ -272,7 +278,7 @@ export function ModelCatalogEditor({
                     onLimits={(limits,catalog) => updateModel(model.id,item=>reviseVideo(item,limits,catalog))}
                     onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                     onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
-                    onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
+                    onProtocol={(next) => updateModel(model.id, (item) => next ? setModelProtocol(item, next) : automaticProtocol(item, channelId))}
                     onRemove={() => onChange(models.filter((item) => item.id !== model.id))}
                   />
                 ))}
@@ -289,7 +295,7 @@ export function ModelCatalogEditor({
                     onLimits={(limits,catalog) => updateModel(model.id,item=>reviseVideo(item,limits,catalog))}
                     onToggle={() => updateModel(model.id, (item) => ({ ...item, enabled: !item.enabled }))}
                     onCapability={(next) => updateModel(model.id, (item) => setModelCapability(item, next, channelId))}
-                    onProtocol={(next) => updateModel(model.id, (item) => setModelProtocol(item, next))}
+                    onProtocol={(next) => updateModel(model.id, (item) => next ? setModelProtocol(item, next) : automaticProtocol(item, channelId))}
                     onRemove={() => onChange(models.filter((item) => item.id !== model.id))}
                   />
                 ))}
@@ -357,11 +363,12 @@ export function ModelRow({
   /** 不传时不显示启用开关。 */
   onToggle?: () => void;
   onCapability: (capability: ModelCapability) => void;
-  onProtocol: (protocol: ModelProtocol) => void;
+  onProtocol: (protocol?: ModelProtocol) => void;
   /** 不传时不显示移除按钮，用于跨渠道总览。 */
   onRemove?: () => void;
 }) {
   const protocols = protocolsFor(model.capability);
+  const route = modelRoute(channelId ?? "", model);
   const detail = [model.name !== model.id ? model.id : "", model.note].filter(Boolean).join(" · ");
   return (
     <div className="group flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-white/[0.03]">
@@ -369,6 +376,16 @@ export function ModelRow({
       <div className="min-w-0 flex-1">
         <div className={`truncate text-sm ${model.enabled ? "text-zinc-100" : "text-zinc-400"}`}>{model.name}</div>
         {model.capability === "video" && channelId && onLimits && <VideoLimitsEditor model={model} channelId={channelId} onChange={onLimits} />}
+        {protocols.length > 1 && (
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+            <span>{route.source}</span>
+            <button type="button" className="text-zinc-400 underline hover:text-white"
+              aria-label={model.name + (model.protocolPinned ? " 恢复自动协议" : " 锁定当前协议")}
+              onClick={() => onProtocol(model.protocolPinned ? undefined : model.protocol)}>
+              {model.protocolPinned ? "恢复自动" : "锁定"}
+            </button>
+          </div>
+        )}
         {detail ? <div className="mt-0.5 truncate text-xs text-zinc-600">{detail}</div> : null}
       </div>
       <div className="w-32 shrink-0">

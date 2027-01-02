@@ -31,6 +31,36 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
+      - run: node scripts/test-job-restart.mjs
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:pack
       - run: pnpm test:e2e
+
+  launcher:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+      - run: node scripts/start.mjs --check
+      - if: runner.os == 'macOS'
+        run: test -x Start-TakeFlow.command && sh -n Start-TakeFlow.command
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d takeflow
+      - run: curl --fail --retry 15 --retry-delay 2 --retry-connrefused -o /dev/null http://127.0.0.1:8300/
+      - run: docker compose exec -T takeflow test -w /home/node/.takeflow/jobs
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down

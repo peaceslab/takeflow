@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     try {
       if (!(await acceptAudioJob(jobId, job))) return NextResponse.json({ ok: false, error: "任务号已用于其他请求" }, { status: 409 });
     } catch {
-      return NextResponse.json({ ok: false, error: "无法登记任务，请检查本机临时目录后重试" }, { status: 503 });
+      return NextResponse.json({ ok: false, error: "无法登记任务，请检查本机任务目录后重试" }, { status: 503 });
     }
     return NextResponse.json({ ok: true, jobId, detached: true });
   }

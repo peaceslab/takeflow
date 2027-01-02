@@ -14,15 +14,15 @@ function getPort() {
   const portArgIdx = process.argv.findIndex(arg => arg === "-p" || arg === "--port");
   if (portArgIdx !== -1 && process.argv[portArgIdx + 1]) {
     const parsed = Number(process.argv[portArgIdx + 1]);
-    if (!Number.isNaN(parsed) && parsed > 0 && parsed <= 65535) return parsed;
+    if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) return parsed;
   }
   const portEq = process.argv.find(arg => arg.startsWith("--port="));
   if (portEq) {
     const parsed = Number(portEq.split("=")[1]);
-    if (!Number.isNaN(parsed) && parsed > 0 && parsed <= 65535) return parsed;
+    if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) return parsed;
   }
   const envPort = Number(process.env.PORT);
-  if (!Number.isNaN(envPort) && envPort > 0 && envPort <= 65535) return envPort;
+  if (Number.isInteger(envPort) && envPort > 0 && envPort <= 65535) return envPort;
   return 8300;
 }
 
@@ -42,6 +42,7 @@ async function findAvailablePort(startPort, host = "127.0.0.1") {
   fail("未找到可用端口。");
 }
 
+const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 22)) fail("请安装 Node.js 22.22 或更高版本。");
 const runner = ["pnpm", "corepack pnpm"].find(command => {
   const check = spawnSync(command + " --version", { shell: true, encoding: "utf8", timeout: 30000 });
@@ -63,7 +64,7 @@ const address = `http://127.0.0.1:${port}`;
 const install = spawnSync(runner + " install --frozen-lockfile", { shell: true, stdio: "inherit" });
 if (install.status !== 0) fail("依赖安装失败，请检查网络及上方错误。");
 console.log(address + "  按 Ctrl+C 停止服务");
-const child = spawn(runner + " dev", {
+const child = spawn(runner + " --filter web exec next dev -H 127.0.0.1 -p " + port, {
   shell: true,
   stdio: "inherit",
   env: { ...process.env, PORT: String(port) },

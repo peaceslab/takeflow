@@ -1,7 +1,15 @@
 import { usePromptDraft } from "@canvas/hooks/flow/usePromptDraft";
 import { useTranslations } from "next-intl";
 import { bindCanvasTools } from "@canvas/lib/flow/canvasToolsI18n";
-import { useMemo, useEffect, useLayoutEffect, useState, useRef, memo, useCallback } from "react";
+import {
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  memo,
+  useCallback,
+} from "react";
 import type { NodeProps } from "@xyflow/react";
 import { Position, NodeResizer, useReactFlow } from "@xyflow/react";
 import { Card } from "@canvas/components/ui/card";
@@ -11,9 +19,17 @@ import {
   type NodeOperationGenerateParams,
   type NodeConfigChangeMeta,
 } from "@canvas/components/flow/NodeOperationPanel";
-import { NodeTitleBar, type NodeStatus } from "@canvas/components/flow/NodeTitleBar";
+import {
+  NodeTitleBar,
+  type NodeStatus,
+} from "@canvas/components/flow/NodeTitleBar";
 import { parseSelection } from "@/lib/model-catalog";
-import { specForVideoModel, rulesFor, modesFor, videoConstraintError } from "@/lib/video-models";
+import {
+  specForVideoModel,
+  rulesFor,
+  modesFor,
+  videoConstraintError,
+} from "@/lib/video-models";
 import { useProvidersByType } from "@canvas/hooks/api/useProviders";
 import { useCanvasGenerateVideo } from "@canvas/hooks/flow/useCanvasGenerateMutations";
 import { getOssAccessibleUrl } from "@canvas/lib/api/oss";
@@ -26,8 +42,14 @@ import { estimateNodeFromSnapshot } from "@canvas/lib/flow/groupRunSubmit";
 import { requireFlushBeforeBind } from "@canvas/lib/flow/flushCreatedNodesBeforeTask";
 import { dispatchGenerationTaskBind } from "@canvas/lib/flow/toCanvasCommands";
 import { requestDeleteIncomingEdges } from "@canvas/lib/flow/flowStructuralCommands";
-import { parseMediaObjects, serializeMediaResult } from "@canvas/lib/result-parser";
-import { GENERATION_RESULT_LIMIT, isGenerationResultLimitReached } from "@canvas/lib/flow/generationResultLimit";
+import {
+  parseMediaObjects,
+  serializeMediaResult,
+} from "@canvas/lib/result-parser";
+import {
+  GENERATION_RESULT_LIMIT,
+  isGenerationResultLimitReached,
+} from "@canvas/lib/flow/generationResultLimit";
 import { hasUnfilledPromptArgument } from "@canvas/lib/flow/promptSubmitGuard";
 import {
   expandedMediaIdentity,
@@ -47,7 +69,6 @@ import {
   type SeedanceAssetUriMaps,
 } from "@canvas/lib/flow/seedanceChannel";
 import { formatPromptForAI } from "@canvas/lib/utils";
-import { isWan30VideoProvider } from "@canvas/lib/flow/wan30VideoLimits";
 import { GenerationPlaceholder } from "@canvas/components/GenerationPlaceholder";
 import { NodeResultCountBadge } from "@canvas/components/flow/NodeResultCountBadge";
 import { NodeTopProgressLine } from "@canvas/components/flow/NodeTopProgressLine";
@@ -59,7 +80,10 @@ import {
   expandedBottomClearanceStyle,
   getExpandedResultFrameStyle,
 } from "@canvas/lib/flow/expandedResultLayout";
-import { usePersistNodeOperationDraft, useNodeOperationDraftOmitKeys } from "@canvas/hooks/flow/node/usePersistNodeOperationDraft";
+import {
+  usePersistNodeOperationDraft,
+  useNodeOperationDraftOmitKeys,
+} from "@canvas/hooks/flow/node/usePersistNodeOperationDraft";
 import { useCommonNodeTools } from "@canvas/hooks/useCommonNodeTools";
 import { useFillMissingVideoDurations } from "@canvas/hooks/flow/node/useFillMissingVideoDurations";
 import { usePreviewTools } from "@canvas/hooks/usePreviewTools";
@@ -68,15 +92,6 @@ import { toast } from "sonner";
 import {
   NODE_DEFAULT_WIDTH,
   NODE_DEFAULT_HEIGHT,
-  WHITECLOUD_SEEDANCE_20_PROVIDER_ID,
-  JIMENG_SEEDANCE_20_PROVIDER_ID,
-  JIMENG_SEEDANCE_20_FAST_PROVIDER_ID,
-  JIMENG_SEEDANCE_20_MINI_PROVIDER_ID,
-  DAWNLOAD_SEEDANCE_20_PROVIDER_ID,
-  DAWNLOAD_SEEDANCE_25_FLASH_PROVIDER_ID,
-  DAWNLOAD_SEEDANCE_25_PROVIDER_ID,
-  JIMENG_SEEDANCE_25_PROVIDER_ID,
-  JIMENG_SEEDANCE_25_FLASH_PROVIDER_ID,
   isSeedance25Provider,
   getNodeTypeDefaultName,
 } from "@canvas/lib/flow/constants";
@@ -114,7 +129,11 @@ import {
   saveLastNodeConfig,
   type VideoNodeConfig,
 } from "@canvas/lib/flow/nodeConfigDefaults";
-import { useFlowAddNodeFromContext, withToolCause, withToolCauseEdge } from "@canvas/hooks/flow/useFlowAddNode";
+import {
+  useFlowAddNodeFromContext,
+  withToolCause,
+  withToolCauseEdge,
+} from "@canvas/hooks/flow/useFlowAddNode";
 import { createUpdateSingleNode } from "@canvas/hooks/flow/node/useMediaNodeActions";
 import { useAvSeparateTools } from "@canvas/hooks/flow/node/useAvSeparateTools";
 import { useVideoFrameCapture } from "@canvas/hooks/flow/node/useVideoFrameCapture";
@@ -133,10 +152,7 @@ import { ColorLutPreviewOverlay } from "@canvas/components/flow/color-lut/ColorL
 import { VideoClipPreviewControls } from "@canvas/components/flow/VideoClipPreviewControls";
 import { VideoEnhancePanel } from "@canvas/components/flow/VideoEnhancePanel";
 import { VideoInterpolationPanel } from "@canvas/components/flow/VideoInterpolationPanel";
-import {
-  resolveSubtitleEraseNodeChrome,
-  shouldExitSubtitleEraseOnEscape,
-} from "@canvas/lib/flow/subtitleErase";
+import { resolveSubtitleEraseNodeChrome } from "@canvas/lib/flow/subtitleErase";
 import {
   isVideoClipRangeValid,
   isVideoClipWebCodecsSupported,
@@ -155,22 +171,8 @@ import {
 import { SeedanceDraftBadge } from "@canvas/components/flow/SeedanceDraftBadge";
 import { DraftFinalConfirmDialog } from "@canvas/components/flow/DraftFinalConfirmDialog";
 import { useSeedanceDraftFinal } from "@canvas/hooks/flow/node/useSeedanceDraftFinal";
-
-/** MiniMax H3 / Seedance 2.0 / 2.5：官方参考音视频单段下限 / 总时长上限（秒），与后端一致 */
-const REF_MEDIA_CLIP_MIN_SECONDS = 2;
-const VIDEO_EDIT_CLIP_MIN_SECONDS = 4;
-const REF_MEDIA_TOTAL_MAX_SECONDS: Record<string, number> = {
-  "minimax-h3": 15,
-  [JIMENG_SEEDANCE_20_PROVIDER_ID]: 15,
-  [JIMENG_SEEDANCE_20_FAST_PROVIDER_ID]: 15,
-  [JIMENG_SEEDANCE_20_MINI_PROVIDER_ID]: 15,
-  [DAWNLOAD_SEEDANCE_20_PROVIDER_ID]: 15,
-  [DAWNLOAD_SEEDANCE_25_PROVIDER_ID]: 30,
-  [DAWNLOAD_SEEDANCE_25_FLASH_PROVIDER_ID]: 30,
-  [WHITECLOUD_SEEDANCE_20_PROVIDER_ID]: 15,
-  [JIMENG_SEEDANCE_25_PROVIDER_ID]: 30,
-  [JIMENG_SEEDANCE_25_FLASH_PROVIDER_ID]: 30,
-};
+import { useVideoToolLifecycle } from "./useVideoToolLifecycle";
+import { validateVideoReferences } from "./validateVideoReferences";
 
 export const VideoNode = memo(function VideoNode({
   data,
@@ -181,7 +183,10 @@ export const VideoNode = memo(function VideoNode({
 }: NodeProps) {
   const t = useTranslations("flow");
   const canvasMessages = useTranslations("canvasTools");
-  const tTools = useMemo(() => bindCanvasTools(canvasMessages), [canvasMessages]);
+  const tTools = useMemo(
+    () => bindCanvasTools(canvasMessages),
+    [canvasMessages],
+  );
   const {
     updateNode,
     projectId,
@@ -211,7 +216,10 @@ export const VideoNode = memo(function VideoNode({
     getZoom,
     setCenter,
   } = useReactFlow();
-  const seedanceDraftFinal = useMemo(() => readSeedanceDraftFinalData(data), [data]);
+  const seedanceDraftFinal = useMemo(
+    () => readSeedanceDraftFinalData(data),
+    [data],
+  );
   /** 正片节点的模型、模式沿用样片，不参与按前置 / 付费门控的自动切换 */
   const isDraftFinalNode = seedanceDraftFinal != null;
   const { providers: availableProviders } = useProvidersByType("video");
@@ -223,25 +231,27 @@ export const VideoNode = memo(function VideoNode({
     updateNode,
   );
   const generateVideoMutation = useCanvasGenerateVideo();
-  const { addNode, addNodeAfter, addNodeWithEdge } = useFlowAddNodeFromContext();
+  const { addNode, addNodeAfter, addNodeWithEdge } =
+    useFlowAddNodeFromContext();
   const toolAddNodeAfter = withToolCause(addNodeAfter);
   const toolAddNodeWithEdge = withToolCauseEdge(addNodeWithEdge);
   const updateSingleNode = useMemo(() => createUpdateSingleNode(), []);
   const detachedNodeGap = 220;
 
   // ✅ 使用本地状态存储编辑中的数据（不自动保存）
-  const [localPrompt, setLocalPrompt, promptRevision] = usePromptDraft(data?.prompt);
+  const [localPrompt, setLocalPrompt, promptRevision] = usePromptDraft(
+    data?.prompt,
+  );
   const [promptSyncToken, setPromptSyncToken] = useState<number | undefined>(
     undefined,
   );
-  const { optimize: optimizePrompt, isOptimizing } =
-    useSeedancePromptOptimize({
-      onApply: (nextPrompt) => {
-        setLocalPrompt(nextPrompt);
-        setPromptSyncToken((token) => (token ?? 0) + 1);
-        updateNode(id, { prompt: nextPrompt });
-      },
-    });
+  const { optimize: optimizePrompt, isOptimizing } = useSeedancePromptOptimize({
+    onApply: (nextPrompt) => {
+      setLocalPrompt(nextPrompt);
+      setPromptSyncToken((token) => (token ?? 0) + 1);
+      updateNode(id, { prompt: nextPrompt });
+    },
+  });
   const [localProvider, setLocalProvider] = useState(
     (data?.provider as string) || "",
   );
@@ -254,24 +264,30 @@ export const VideoNode = memo(function VideoNode({
   const [localVideoResolution, setLocalVideoResolution] = useState(
     (data?.videoResolution as string) || "",
   );
-  const providers = useMemo(() => availableProviders.map(item=>{
-    if(item.id!==localProvider) return item;
-    const selected=parseSelection(item.id);
-    if(!selected) return item;
-    const spec=specForVideoModel(selected.modelId,selected.channelId);
-    const rule=rulesFor(spec,localVideoResolution);
-    return {
-      ...item,
-      omitDuration: spec.omitDuration,
-      isResolutionLocked: spec.isResolutionLocked,
-      supportedVideoModes: modesFor(spec,localVideoResolution),
-      supportedVideoDurations: spec.omitDuration
-        ? []
-        : rule.durations.map(value=>({value,label:value+" 秒"})),
-      defaultVideoDuration: rule.durations.includes(spec.defaultDuration)?spec.defaultDuration:rule.durations[0],
-      supportsVideoSoundToggle: rule.sound,
-    };
-  }),[availableProviders,localProvider,localVideoResolution]);
+  const providers = useMemo(
+    () =>
+      availableProviders.map((item) => {
+        if (item.id !== localProvider) return item;
+        const selected = parseSelection(item.id);
+        if (!selected) return item;
+        const spec = specForVideoModel(selected.modelId, selected.channelId);
+        const rule = rulesFor(spec, localVideoResolution);
+        return {
+          ...item,
+          omitDuration: spec.omitDuration,
+          isResolutionLocked: spec.isResolutionLocked,
+          supportedVideoModes: modesFor(spec, localVideoResolution),
+          supportedVideoDurations: spec.omitDuration
+            ? []
+            : rule.durations.map((value) => ({ value, label: value + " 秒" })),
+          defaultVideoDuration: rule.durations.includes(spec.defaultDuration)
+            ? spec.defaultDuration
+            : rule.durations[0],
+          supportsVideoSoundToggle: rule.sound,
+        };
+      }),
+    [availableProviders, localProvider, localVideoResolution],
+  );
   const [localVideoMode, setLocalVideoMode] = useState(
     (data?.videoMode as string) || "",
   );
@@ -304,7 +320,7 @@ export const VideoNode = memo(function VideoNode({
       data?.inheritLastNodeConfig === true &&
       !data?.provider &&
       !data?.result &&
-      (((data?.status as string) ?? "idle") === "idle"),
+      ((data?.status as string) ?? "idle") === "idle",
   );
   /** provider 无关字段（lipSyncVoiceId）只在首次种入一次 */
   const inheritedAppliedRef = useRef(false);
@@ -428,7 +444,9 @@ export const VideoNode = memo(function VideoNode({
       providers.find((p) => p.id === localProvider) || providers[0];
     const preferredMode = preferredVideoModeRef.current;
     const preferredModeConfig = preferredMode
-      ? currentProvider.supportedVideoModes?.find((m) => m.value === preferredMode)
+      ? currentProvider.supportedVideoModes?.find(
+          (m) => m.value === preferredMode,
+        )
       : undefined;
     if (
       preferredModeConfig &&
@@ -551,7 +569,9 @@ export const VideoNode = memo(function VideoNode({
   ]);
 
   // ✅ localName: 优先使用 data.name（从数据库加载），如果用户正在编辑则使用本地状态
-  const [localName, setLocalName] = useState((data?.name as string) || getNodeTypeDefaultName("videoNode"));
+  const [localName, setLocalName] = useState(
+    (data?.name as string) || getNodeTypeDefaultName("videoNode"),
+  );
   const [isEditingName, setIsEditingName] = useState(false);
 
   // 当数据从数据库加载时，如果用户没有正在编辑，则更新 localName
@@ -582,7 +602,10 @@ export const VideoNode = memo(function VideoNode({
   const [draftClockNow, setDraftClockNow] = useState(() => Date.now());
   useEffect(() => {
     if (!hasSeedanceDraftResults) return;
-    const timer = window.setInterval(() => setDraftClockNow(Date.now()), 60_000);
+    const timer = window.setInterval(
+      () => setDraftClockNow(Date.now()),
+      60_000,
+    );
     return () => window.clearInterval(timer);
   }, [hasSeedanceDraftResults]);
   const draftActionMedia = pickDraftActionMedia(videoObjects);
@@ -681,23 +704,33 @@ export const VideoNode = memo(function VideoNode({
     const { x, y } = internal.internals.positionAbsolute;
     const width = internal.measured.width ?? NODE_DEFAULT_WIDTH;
     const height = internal.measured.height ?? 0;
-    void setCenter(x + width / 2, y + height / 2, { zoom: getZoom(), duration: 300 });
+    void setCenter(x + width / 2, y + height / 2, {
+      zoom: getZoom(),
+      duration: 300,
+    });
     setNodes((nodes) =>
       nodes.map((node) => {
         const shouldSelect = node.id === sourceNodeId;
-        return node.selected === shouldSelect ? node : { ...node, selected: shouldSelect };
+        return node.selected === shouldSelect
+          ? node
+          : { ...node, selected: shouldSelect };
       }),
     );
-  }, [getInternalNode, getZoom, seedanceDraftFinal?.sourceNodeId, setCenter, setNodes, t]);
+  }, [
+    getInternalNode,
+    getZoom,
+    seedanceDraftFinal?.sourceNodeId,
+    setCenter,
+    setNodes,
+    t,
+  ]);
   const {
     isVideoClipMode,
-    isSubmitting: isVideoClipSubmitting,
+
     isBusy: isVideoClipBusy,
-    range: videoClipRange,
+
     playhead: videoClipPlayhead,
     isPlaying: isVideoClipPlaying,
-    close: closeVideoClip,
-    setPlayhead: setVideoClipPlayhead,
   } = videoClip;
   const avSeparate = useAvSeparateTools({
     nodeId: id,
@@ -723,9 +756,10 @@ export const VideoNode = memo(function VideoNode({
     addNodeAfter: toolAddNodeAfter,
   });
   const { isSubtitleEraseMode, close: closeSubtitleErase } = subtitleErase;
-  const { isVideoEnhanceMode, close: closeVideoEnhance } = videoEnhance;
-  const { isVideoInterpolationMode, close: closeVideoInterpolation } = videoInterpolation;
-  const isToolMode = isSubtitleEraseMode || isVideoEnhanceMode || isVideoInterpolationMode;
+  const { isVideoEnhanceMode } = videoEnhance;
+  const { isVideoInterpolationMode } = videoInterpolation;
+  const isToolMode =
+    isSubtitleEraseMode || isVideoEnhanceMode || isVideoInterpolationMode;
   const isMediaToolMode = isToolMode || colorLut.isColorLutMode;
   const nodeChrome = isVideoClipMode
     ? resolveVideoClipNodeChrome({
@@ -743,195 +777,25 @@ export const VideoNode = memo(function VideoNode({
         isSubtitleEraseMode: isMediaToolMode,
       });
 
-  // 与画笔/裁剪一致：取消选中即退出擦除/增强/插帧/剪辑面板（提交中只关面板，不断后台锁）
-  useEffect(() => {
-    if (selected) return;
-    if (isSubtitleEraseMode) closeSubtitleErase();
-    if (isVideoEnhanceMode) closeVideoEnhance();
-    if (isVideoInterpolationMode) closeVideoInterpolation();
-    if (isVideoClipMode) closeVideoClip();
-  }, [
-    closeSubtitleErase,
-    closeVideoClip,
-    closeVideoEnhance,
-    closeVideoInterpolation,
-    isSubtitleEraseMode,
-    isVideoClipMode,
-    isVideoEnhanceMode,
-    isVideoInterpolationMode,
-    selected,
-  ]);
-
-  // Esc：Popover 开着时先关浮层，全部关闭后再退出工具模式；剪辑提交中不退出
-  // 调色的 Esc 由 useColorLutTools 处理；不能并入这里，否则末尾分支会 preventDefault 吞掉调色弹窗的 Esc
-  useEffect(() => {
-    if (!isToolMode && !isVideoClipMode) return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const target = event.target;
-      const isTextEntry =
-        target instanceof HTMLElement &&
-        (target.isContentEditable ||
-          target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT");
-      const hasOpenOverlay = Boolean(
-        document.querySelector("[data-radix-popper-content-wrapper]"),
-      );
-      if (isVideoClipMode) {
-        if (isVideoClipSubmitting) return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeVideoClip();
-        return;
-      }
-      if (isSubtitleEraseMode) {
-        if (
-          !shouldExitSubtitleEraseOnEscape({
-            isMode: true,
-            isSubmitting: subtitleErase.isSubmitting,
-            isTextEntry,
-            hasOpenOverlay,
-          })
-        ) {
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        closeSubtitleErase();
-        return;
-      }
-      if (isVideoEnhanceMode) {
-        if (
-          !shouldExitSubtitleEraseOnEscape({
-            isMode: true,
-            isSubmitting: videoEnhance.isSubmitting,
-            isTextEntry,
-            hasOpenOverlay,
-          })
-        ) {
-          return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        closeVideoEnhance();
-        return;
-      }
-      if (
-        !shouldExitSubtitleEraseOnEscape({
-          isMode: true,
-          isSubmitting: videoInterpolation.isSubmitting,
-          isTextEntry,
-          hasOpenOverlay,
-        })
-      ) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      closeVideoInterpolation();
-    };
-
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [
-    closeSubtitleErase,
-    closeVideoClip,
-    closeVideoEnhance,
-    closeVideoInterpolation,
-    isSubtitleEraseMode,
-    isToolMode,
-    isVideoClipMode,
-    isVideoClipSubmitting,
-    isVideoEnhanceMode,
-    isVideoInterpolationMode,
-    subtitleErase.isSubmitting,
-    videoEnhance.isSubmitting,
-    videoInterpolation.isSubmitting,
-  ]);
-
-  // 工具模式 / 剪辑模式禁用节点拖动，避免框选与画布拖拽冲突；退出或卸载后恢复
-  const isNodeDragLocked = isToolMode || colorLut.isColorLutMode || isVideoClipMode;
-  useEffect(() => {
-    setNodes((nds) =>
-      nds.map((node) =>
-        node.id === id ? { ...node, draggable: !isNodeDragLocked } : node,
-      ),
-    );
-    return () => {
-      setNodes((nds) =>
-        nds.map((node) => (node.id === id ? { ...node, draggable: true } : node)),
-      );
-    };
-  }, [id, isNodeDragLocked, setNodes]);
-
-  // 剪辑模式：节点内视频在 [range.start, range.end) 循环；播放头变化时 seek
-  useEffect(() => {
-    if (!isVideoClipMode) return;
-    const video = subtitleEraseVideoRef.current;
-    if (!video) return;
-
-    const start = videoClipRange.start;
-    const end = videoClipRange.end;
-
-    const onTimeUpdate = () => {
-      if (isVideoClipPlaying) {
-        if (video.currentTime >= end || video.currentTime < start) {
-          video.currentTime = start;
-          setVideoClipPlayhead(start);
-          return;
-        }
-      }
-      setVideoClipPlayhead(video.currentTime);
-    };
-    const onPause = () => {
-      if (!isVideoClipPlaying) return;
-      void video.play().catch(() => {});
-    };
-
-    video.addEventListener("timeupdate", onTimeUpdate);
-    video.addEventListener("pause", onPause);
-
-    if (isVideoClipPlaying) {
-      const t = video.currentTime;
-      if (t < start || t >= end) {
-        video.currentTime = start;
-        setVideoClipPlayhead(start);
-      }
-      void video.play().catch(() => {});
-    } else {
-      video.pause();
-    }
-
-    return () => {
-      video.removeEventListener("timeupdate", onTimeUpdate);
-      video.removeEventListener("pause", onPause);
-    };
-  }, [
-    isVideoClipMode,
-    isVideoClipPlaying,
-    setVideoClipPlayhead,
-    videoClipRange.end,
-    videoClipRange.start,
-  ]);
-
-  useEffect(() => {
-    if (!isVideoClipMode) return;
-    if (isVideoClipPlaying) return;
-    const video = subtitleEraseVideoRef.current;
-    if (!video) return;
-    if (Math.abs(video.currentTime - videoClipPlayhead) < 1e-3) return;
-    video.currentTime = videoClipPlayhead;
-  }, [isVideoClipMode, isVideoClipPlaying, videoClipPlayhead]);
-
+  useVideoToolLifecycle({
+    id,
+    selected: Boolean(selected),
+    subtitleErase,
+    videoEnhance,
+    videoInterpolation,
+    videoClip,
+    isColorLutMode: colorLut.isColorLutMode,
+    subtitleEraseVideoRef,
+  });
   // ✅ 使用通用工具 Hook（下载功能）
-  const { handleDownload: handleDownloadTool, isDownloading: isDownloadLoading } =
-    useCommonNodeTools({
-      urls: videoUrls,
-      fileType: "video",
-      nodeName: displayName,
-    });
+  const {
+    handleDownload: handleDownloadTool,
+    isDownloading: isDownloadLoading,
+  } = useCommonNodeTools({
+    urls: videoUrls,
+    fileType: "video",
+    nodeName: displayName,
+  });
 
   // ✅ 使用预览工具 Hook（全屏预览功能）
   const {
@@ -1152,7 +1016,11 @@ export const VideoNode = memo(function VideoNode({
   // 缓存只在节点创建时继承一次；标记由 sanitizeNodeData 剥离，清除不会产生额外落库。
   const inheritFlagClearedRef = useRef(false);
   useEffect(() => {
-    if (!isFreshNode || inheritFlagClearedRef.current || providers.length === 0) {
+    if (
+      !isFreshNode ||
+      inheritFlagClearedRef.current ||
+      providers.length === 0
+    ) {
       return;
     }
     inheritFlagClearedRef.current = true;
@@ -1315,7 +1183,11 @@ export const VideoNode = memo(function VideoNode({
   const handleVideoDraftModeChange = useCallback(
     (value: boolean) => {
       if (value === localVideoDraftMode) return;
-      markUser("videoDraftMode", "videoResolution", "videoResolutionBeforeDraft");
+      markUser(
+        "videoDraftMode",
+        "videoResolution",
+        "videoResolutionBeforeDraft",
+      );
       const next = resolveDraftModeResolution(
         {
           resolution: localVideoResolution,
@@ -1327,13 +1199,21 @@ export const VideoNode = memo(function VideoNode({
       setLocalVideoResolution(next.resolution);
       setLocalVideoResolutionBeforeDraft(next.resolutionBeforeDraft);
     },
-    [localVideoDraftMode, localVideoResolution, localVideoResolutionBeforeDraft, markUser],
+    [
+      localVideoDraftMode,
+      localVideoResolution,
+      localVideoResolutionBeforeDraft,
+      markUser,
+    ],
   );
   const currentVideoProviderInfo = useMemo(
     () => providers.find((p) => p.id === localProvider),
     [localProvider, providers],
   );
-  const draftModeAvailable = isDraftModeAvailable(currentVideoProviderInfo, localVideoMode);
+  const draftModeAvailable = isDraftModeAvailable(
+    currentVideoProviderInfo,
+    localVideoMode,
+  );
   const draftModeActive = localVideoDraftMode && draftModeAvailable;
 
   // 自动选出的 videoMode 不写回 data，重挂载时先是空串；等模型与模式都落定再判断，否则刷新会误关开关
@@ -1377,7 +1257,9 @@ export const VideoNode = memo(function VideoNode({
   const groupSkipHistoryRef = useRef(false);
   const handleGenerate = async (
     params?: NodeOperationGenerateParams,
-  ): Promise<import("@canvas/lib/flow/groupRunLiveDraft").GroupRunSubmitOutcome> => {
+  ): Promise<
+    import("@canvas/lib/flow/groupRunLiveDraft").GroupRunSubmitOutcome
+  > => {
     const skipHistory = groupSkipHistoryRef.current;
     groupSkipHistoryRef.current = false;
     const writeNode: typeof updateNode = (nodeId, patch, options) =>
@@ -1398,11 +1280,14 @@ export const VideoNode = memo(function VideoNode({
     if (
       !seedanceDraftFinal &&
       (!currentVideoModeConfig ||
-        !isVideoModeCompatible(currentVideoModeConfig, completedVideoInputCounts))
+        !isVideoModeCompatible(
+          currentVideoModeConfig,
+          completedVideoInputCounts,
+        ))
     ) {
       toast.error(
         isVideoEditMode(localVideoMode) &&
-        completedVideoInputCounts.videoCount === 0
+          completedVideoInputCounts.videoCount === 0
           ? t("videoNode.needVideo")
           : isVideoExtendMode(localVideoMode) &&
               completedVideoInputCounts.videoCount === 0
@@ -1438,7 +1323,12 @@ export const VideoNode = memo(function VideoNode({
       const outputFormat = localOutputFormat === "mov" ? "mov" : "mp4";
       try {
         const taskId = `local-${crypto.randomUUID()}`;
-        writeNode(id, { outputFormat, status: "pending", task_id: taskId, error: undefined });
+        writeNode(id, {
+          outputFormat,
+          status: "pending",
+          task_id: taskId,
+          error: undefined,
+        });
         const flushed = await requireFlushBeforeBind(flushCommands);
         if (!flushed) {
           throw new Error(t("textNode.saveFailed"));
@@ -1452,11 +1342,18 @@ export const VideoNode = memo(function VideoNode({
           taskId,
           prompt: seedanceDraftFinal.prompt,
         });
-        dispatchGenerationTaskBind(dispatchCommand, projectId, id, result.taskId);
+        dispatchGenerationTaskBind(
+          dispatchCommand,
+          projectId,
+          id,
+          result.taskId,
+        );
         return { status: "submitted" };
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : t("textNode.generateFailed");
-        const currentResult = getNodes().find((node) => node.id === id)?.data?.result;
+        const errorMessage =
+          err instanceof Error ? err.message : t("textNode.generateFailed");
+        const currentResult = getNodes().find((node) => node.id === id)?.data
+          ?.result;
         writeNode(id, failedGenerationNodePatch(currentResult, errorMessage));
         return outcomeFromGenerateError(err);
       }
@@ -1490,14 +1387,21 @@ export const VideoNode = memo(function VideoNode({
       });
 
       const selected = parseSelection(localProvider);
-      if(selected && !seedanceDraftFinal){
-        const spec = specForVideoModel(selected.modelId,selected.channelId);
-        const reason=videoConstraintError(spec,{
-          resolution:localVideoResolution||undefined,duration:localVideoDuration||undefined,
-          imageCount:images.length,videoCount:videos.length,audioCount:audios.length,
-          hasSound:localVideoHasSound,mode:localVideoMode||undefined,
+      if (selected && !seedanceDraftFinal) {
+        const spec = specForVideoModel(selected.modelId, selected.channelId);
+        const reason = videoConstraintError(spec, {
+          resolution: localVideoResolution || undefined,
+          duration: localVideoDuration || undefined,
+          imageCount: images.length,
+          videoCount: videos.length,
+          audioCount: audios.length,
+          hasSound: localVideoHasSound,
+          mode: localVideoMode || undefined,
         });
-        if(reason){toast.error(reason);return {status:"skipped"}}
+        if (reason) {
+          toast.error(reason);
+          return { status: "skipped" };
+        }
       }
       let finalImages = images;
       let finalVideos = videos;
@@ -1559,7 +1463,9 @@ export const VideoNode = memo(function VideoNode({
         videoMode: localVideoMode,
         hasSound: localVideoHasSound,
         videoDraftMode: draftModeActive,
-        videoResolutionBeforeDraft: draftModeActive ? localVideoResolutionBeforeDraft : null,
+        videoResolutionBeforeDraft: draftModeActive
+          ? localVideoResolutionBeforeDraft
+          : null,
         ...(resolvedOutputFormat ? { outputFormat: resolvedOutputFormat } : {}),
         ...(localProvider === "baidu-lipsync-p"
           ? { lipSyncVoiceId: localLipSyncVoiceId }
@@ -1574,157 +1480,28 @@ export const VideoNode = memo(function VideoNode({
       // 注意：videoMode / provider 可能因前置节点不满足被自动降级，故不在生成时统一写缓存，
       // 避免把临时自动降级覆盖用户长期偏好；偏好仅在用户主动修改底部配置时由 handler 记忆。
 
-      // 时长 map 的 key 始终是原始 OSS URL；勿用 ark/whitecloud 替换后的 asset:// 查表
-      const collectClipDurations = (
-        urls: string[],
-        durMap: Record<string, number> | undefined,
-      ): number[] | undefined => {
-        if (urls.length === 0) return undefined;
-        const clips: number[] = [];
-        for (const url of urls) {
-          const d = durMap?.[url];
-          if (!(typeof d === "number" && d > 0)) return undefined;
-          clips.push(d);
-        }
-        return clips;
-      };
-
-      const refMediaTotalMax = REF_MEDIA_TOTAL_MAX_SECONDS[localProvider];
-      const isWan30 = isWan30VideoProvider(localProvider);
-
-      // 视频输入模式：从已存储的 videoDurations map 同步计算输入视频时长
-      let inputVideoDuration: number | undefined;
-      let inputVideoDurations: number[] | undefined;
-      const isVideoInputMode =
-        localVideoMode === "video-to-video" ||
-        isVideoEditMode(localVideoMode) ||
-        isVideoExtendMode(localVideoMode);
-      if (isVideoInputMode && videos.length > 0) {
-        inputVideoDurations = collectClipDurations(
-          videos,
-          predecessorMedia.videoDurations,
-        );
-        if (inputVideoDurations == null) {
-          toast.error(
-            isWan30
-              ? tTools("toast.wanVideoPending")
-              : t("videoNode.videoDuration"),
-          );
-          return { status: "skipped" };
-        }
-        if (isWan30) {
-          if (inputVideoDurations.some((d) => d < 1 || d > 15)) {
-            toast.error(tTools("toast.wanVideoClip"));
-            return { status: "skipped" };
-          }
-          inputVideoDuration = inputVideoDurations.reduce((a, b) => a + b, 0);
-          if (inputVideoDuration > 15) {
-            toast.error(tTools("toast.wanVideoTotal"));
-            return { status: "skipped" };
-          }
-        } else if (localProvider === "kling-v4-video") {
-          const total = inputVideoDurations.reduce((sum, clip) => sum + clip, 0);
-          if (
-            inputVideoDurations.some((clip) => clip < 3 || clip > 30) ||
-            total > 30
-          ) {
-            toast.error(t("videoNode.klingClip"));
-            return { status: "skipped" };
-          }
-          inputVideoDuration = total;
-        } else {
-          const clipMinimum = isVideoEditMode(localVideoMode)
-            ? VIDEO_EDIT_CLIP_MIN_SECONDS
-            : REF_MEDIA_CLIP_MIN_SECONDS;
-          if (
-            (isVideoEditMode(localVideoMode) || refMediaTotalMax != null) &&
-            inputVideoDurations.some((d) => d < clipMinimum)
-          ) {
-            toast.error(
-              t(isVideoEditMode(localVideoMode) ? "videoNode.editClipMin" : "videoNode.refClipMin", { min: clipMinimum }),
-            );
-            return { status: "skipped" };
-          }
-          inputVideoDuration = inputVideoDurations.reduce((a, b) => a + b, 0);
-          if (refMediaTotalMax != null && inputVideoDuration > refMediaTotalMax) {
-            toast.error(t("videoNode.refTotal", { max: refMediaTotalMax }));
-            return { status: "skipped" };
-          }
-        }
-      }
-
-      // 有参考音频时汇总时长（MiniMax H3 / Seedance 2.5 官方上下限校验）
-      let inputAudioDuration: number | undefined;
-      let inputAudioDurations: number[] | undefined;
-      if (audios.length > 0) {
-        inputAudioDurations = collectClipDurations(
-          audios,
-          predecessorMedia.audioDurations,
-        );
-        if (inputAudioDurations == null) {
-          toast.error(
-            isWan30
-              ? tTools("toast.wanAudioPending")
-              : t("videoNode.audioDuration"),
-          );
-          return { status: "skipped" };
-        }
-        if (isWan30) {
-          if (inputAudioDurations.some((d) => d < 1 || d > 15)) {
-            toast.error(tTools("toast.wanAudioClip"));
-            return { status: "skipped" };
-          }
-          inputAudioDuration = inputAudioDurations.reduce((a, b) => a + b, 0);
-          if (inputAudioDuration > 15) {
-            toast.error(tTools("toast.wanAudioTotal"));
-            return { status: "skipped" };
-          }
-        } else {
-          if (
-            refMediaTotalMax != null &&
-            inputAudioDurations.some((d) => d < REF_MEDIA_CLIP_MIN_SECONDS)
-          ) {
-            toast.error(
-              t("videoNode.audioClipMin", { min: REF_MEDIA_CLIP_MIN_SECONDS }),
-            );
-            return { status: "skipped" };
-          }
-          inputAudioDuration = inputAudioDurations.reduce((a, b) => a + b, 0);
-          if (refMediaTotalMax != null && inputAudioDuration > refMediaTotalMax) {
-            toast.error(t("videoNode.audioTotal", { max: refMediaTotalMax }));
-            return { status: "skipped" };
-          }
-        }
-      }
-
-      if (
-        isWan30 &&
-        (inputVideoDuration ?? 0) > 0 &&
-        localVideoDuration + Math.ceil(inputVideoDuration ?? 0) > 30
-      ) {
-        toast.error(tTools("toast.wanInOut"));
+      const referenceCheck = validateVideoReferences({
+        localProvider,
+        localVideoMode,
+        localVideoDuration,
+        videos,
+        audios,
+        predecessorMedia,
+        referenceCaps,
+        t,
+        tTools,
+      });
+      if ("error" in referenceCheck) {
+        toast.error(referenceCheck.error);
         return { status: "skipped" };
       }
-
-      if (
-        isWan30 &&
-        localVideoMode === "image-to-video" &&
-        (videos.length > 0 || audios.length > 0)
-      ) {
-        toast.error(tTools("toast.wanMix"));
-        return { status: "skipped" };
-      }
-
-      // 提交前用能力表兜底：当前模式不吃这类参考时明确提示，避免连线了却被静默忽略。
-      if (videos.length > 0 && !referenceCaps.video) {
-        toast.error(tTools("toast.modeVideoRefUnsupported"));
-        return { status: "skipped" };
-      }
-      if (audios.length > 0 && !referenceCaps.audio) {
-        toast.error(tTools("toast.modeAudioRefUnsupported"));
-        return { status: "skipped" };
-      }
-
+      const {
+        inputVideoDuration,
+        inputAudioDuration,
+        inputVideoDurations,
+        inputAudioDurations,
+        isWan30,
+      } = referenceCheck;
       const requestDuration =
         localProvider === "baidu-lipsync-p" ? 30 : localVideoDuration;
       const requestSettings = resolveVideoRequestSettings(
@@ -1734,9 +1511,10 @@ export const VideoNode = memo(function VideoNode({
       );
 
       const slashPresetIdResolved =
-        (params?.slashPresetId?.trim() ||
-          (typeof data?.slashPresetId === "string" && data.slashPresetId.trim()) ||
-          resolveSlashImagePresetIdFromLabel(data?.slashTagLabel as string)) ||
+        params?.slashPresetId?.trim() ||
+        (typeof data?.slashPresetId === "string" &&
+          data.slashPresetId.trim()) ||
+        resolveSlashImagePresetIdFromLabel(data?.slashTagLabel as string) ||
         undefined;
 
       const taskId = `local-${crypto.randomUUID()}`;
@@ -1814,18 +1592,23 @@ export const VideoNode = memo(function VideoNode({
       dispatchGenerationTaskBind(dispatchCommand, projectId, id, result.taskId);
       return { status: "submitted" };
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : t("textNode.generateFailed");
-      const currentResult = getNodes().find((node) => node.id === id)?.data?.result;
+      const errorMessage =
+        err instanceof Error ? err.message : t("textNode.generateFailed");
+      const currentResult = getNodes().find((node) => node.id === id)?.data
+        ?.result;
       writeNode(id, failedGenerationNodePatch(currentResult, errorMessage));
       return outcomeFromGenerateError(err);
     }
   };
 
   const { data: videoPricingRules } = usePricing();
-  const groupRunLocked = Boolean(groupRuns?.some((run) => run.blockedNodeIds.includes(id)));
+  const groupRunLocked = Boolean(
+    groupRuns?.some((run) => run.blockedNodeIds.includes(id)),
+  );
   useRegisterGroupRunDraft(id, {
     toolBusy: isMediaToolMode || isVideoClipMode,
-    canSubmit: !isReadOnly && (isDraftFinalNode || canGenerate) && !isOptimizing,
+    canSubmit:
+      !isReadOnly && (isDraftFinalNode || canGenerate) && !isOptimizing,
     estimate: estimateNodeFromSnapshot(
       {
         type: "videoNode",
@@ -1839,10 +1622,15 @@ export const VideoNode = memo(function VideoNode({
           videoDraftMode: draftModeActive,
           videoAspectRatio: localVideoAspectRatio,
           hasSound: localVideoHasSound,
-          inputVideoDuration: (predecessorMedia.videos ?? []).reduce((sum, url) => {
-            const duration = predecessorMedia.videoDurations?.[url];
-            return typeof duration === "number" && Number.isFinite(duration) ? sum + duration : sum;
-          }, 0),
+          inputVideoDuration: (predecessorMedia.videos ?? []).reduce(
+            (sum, url) => {
+              const duration = predecessorMedia.videoDurations?.[url];
+              return typeof duration === "number" && Number.isFinite(duration)
+                ? sum + duration
+                : sum;
+            },
+            0,
+          ),
           inputVideoDurations: (predecessorMedia.videos ?? [])
             .map((url) => predecessorMedia.videoDurations?.[url])
             .filter(
@@ -2010,23 +1798,31 @@ export const VideoNode = memo(function VideoNode({
           ]}
           disabledItems={[
             ...(avSeparate.isDisabled ? ["avSeparate"] : []),
-            ...(draftFinalAction === "expired" || draftFinalAction === "notUpgradable"
+            ...(draftFinalAction === "expired" ||
+            draftFinalAction === "notUpgradable"
               ? ["draftFinal"]
               : []),
             ...(colorLut.unsupportedHint ? ["colorLut"] : []),
           ]}
           labelOverrides={{
-            ...(avSeparate.isSeparating ? { avSeparate: t("processed.separating") } : {}),
+            ...(avSeparate.isSeparating
+              ? { avSeparate: t("processed.separating") }
+              : {}),
             ...(draftFinal.submitting
               ? { draftFinal: t("seedanceDraft.dialog.submitting") }
               : {}),
           }}
           itemHints={{
-            ...(avSeparate.disableHint ? { avSeparate: avSeparate.disableHint } : {}),
-            ...(draftFinalAction === "expired" || draftFinalAction === "notUpgradable"
+            ...(avSeparate.disableHint
+              ? { avSeparate: avSeparate.disableHint }
+              : {}),
+            ...(draftFinalAction === "expired" ||
+            draftFinalAction === "notUpgradable"
               ? { draftFinal: t(`seedanceDraft.disabled.${draftFinalAction}`) }
               : {}),
-            ...(colorLut.unsupportedHint ? { colorLut: colorLut.unsupportedHint } : {}),
+            ...(colorLut.unsupportedHint
+              ? { colorLut: colorLut.unsupportedHint }
+              : {}),
           }}
           renderToolItem={(toolId) => {
             if (toolId === "videoFrameCapture") {
@@ -2044,7 +1840,14 @@ export const VideoNode = memo(function VideoNode({
           onItemClick={(itemId) => {
             switch (itemId) {
               case "videoClip":
-                if (subtitleErase.isSubmitting || videoEnhance.isSubmitting || videoInterpolation.isSubmitting || isVideoClipBusy || colorLut.isBusy) break;
+                if (
+                  subtitleErase.isSubmitting ||
+                  videoEnhance.isSubmitting ||
+                  videoInterpolation.isSubmitting ||
+                  isVideoClipBusy ||
+                  colorLut.isBusy
+                )
+                  break;
                 videoEnhance.close();
                 videoInterpolation.close();
                 closeSubtitleErase();
@@ -2055,7 +1858,12 @@ export const VideoNode = memo(function VideoNode({
                 videoClip.open();
                 break;
               case "subtitleErase":
-                if (videoEnhance.isSubmitting || videoInterpolation.isSubmitting || isVideoClipBusy) break;
+                if (
+                  videoEnhance.isSubmitting ||
+                  videoInterpolation.isSubmitting ||
+                  isVideoClipBusy
+                )
+                  break;
                 videoClip.close();
                 videoEnhance.close();
                 colorLut.close();
@@ -2063,7 +1871,12 @@ export const VideoNode = memo(function VideoNode({
                 subtitleErase.open();
                 break;
               case "videoEnhance":
-                if (subtitleErase.isSubmitting || videoInterpolation.isSubmitting || isVideoClipBusy) break;
+                if (
+                  subtitleErase.isSubmitting ||
+                  videoInterpolation.isSubmitting ||
+                  isVideoClipBusy
+                )
+                  break;
                 videoClip.close();
                 closeSubtitleErase();
                 colorLut.close();
@@ -2071,7 +1884,12 @@ export const VideoNode = memo(function VideoNode({
                 videoEnhance.open();
                 break;
               case "videoInterpolation":
-                if (subtitleErase.isSubmitting || videoEnhance.isSubmitting || isVideoClipBusy) break;
+                if (
+                  subtitleErase.isSubmitting ||
+                  videoEnhance.isSubmitting ||
+                  isVideoClipBusy
+                )
+                  break;
                 videoClip.close();
                 closeSubtitleErase();
                 videoEnhance.close();
@@ -2079,7 +1897,14 @@ export const VideoNode = memo(function VideoNode({
                 videoInterpolation.open();
                 break;
               case "colorLut":
-                if (subtitleErase.isSubmitting || videoEnhance.isSubmitting || videoInterpolation.isSubmitting || isVideoClipBusy || colorLut.isBusy) break;
+                if (
+                  subtitleErase.isSubmitting ||
+                  videoEnhance.isSubmitting ||
+                  videoInterpolation.isSubmitting ||
+                  isVideoClipBusy ||
+                  colorLut.isBusy
+                )
+                  break;
                 videoClip.close();
                 closeSubtitleErase();
                 videoEnhance.close();
@@ -2170,7 +1995,9 @@ export const VideoNode = memo(function VideoNode({
                     selectedRegionIndex={subtitleErase.selectedRegionIndex}
                     disabled={subtitleErase.isSubmitting}
                     onRegionsChange={subtitleErase.setRegions}
-                    onSelectedRegionIndexChange={subtitleErase.setSelectedRegionIndex}
+                    onSelectedRegionIndexChange={
+                      subtitleErase.setSelectedRegionIndex
+                    }
                   />
                 )}
                 {colorLut.isColorLutMode && (
@@ -2187,23 +2014,30 @@ export const VideoNode = memo(function VideoNode({
                     onVideoDoubleClick={handleFullscreenTool}
                   />
                 )}
-                {!isMediaToolMode && !isVideoClipMode && videoObjects[0]?.seedanceDraft && (
-                  <SeedanceDraftBadge
-                    meta={videoObjects[0].seedanceDraft}
-                    now={draftClockNow}
-                    onLocateSource={seedanceDraftFinal ? locateDraftSource : undefined}
-                  />
-                )}
+                {!isMediaToolMode &&
+                  !isVideoClipMode &&
+                  videoObjects[0]?.seedanceDraft && (
+                    <SeedanceDraftBadge
+                      meta={videoObjects[0].seedanceDraft}
+                      now={draftClockNow}
+                      onLocateSource={
+                        seedanceDraftFinal ? locateDraftSource : undefined
+                      }
+                    />
+                  )}
                 {/* 如果有多个结果，显示展开/收起按钮 */}
-                {!isMediaToolMode && !isVideoClipMode && videoCount > 1 && videoObjects.length > 0 && (
-                  <NodeResultCountBadge
-                    count={videoCount}
-                    expanded={isExpanded}
-                    onToggleExpanded={() =>
-                      updateNode(id, { isExpanded: !isExpanded })
-                    }
-                  />
-                )}
+                {!isMediaToolMode &&
+                  !isVideoClipMode &&
+                  videoCount > 1 &&
+                  videoObjects.length > 0 && (
+                    <NodeResultCountBadge
+                      count={videoCount}
+                      expanded={isExpanded}
+                      onToggleExpanded={() =>
+                        updateNode(id, { isExpanded: !isExpanded })
+                      }
+                    />
+                  )}
               </div>
             )}
 
@@ -2212,9 +2046,9 @@ export const VideoNode = memo(function VideoNode({
               <GenerationPlaceholder type="video" />
             )}
 
-            {!videoUrl &&
-              status !== "pending" &&
-              status !== "processing" && <NodeEmptyIcon icon={SquarePlay} />}
+            {!videoUrl && status !== "pending" && status !== "processing" && (
+              <NodeEmptyIcon icon={SquarePlay} />
+            )}
           </div>
         </Card>
 
@@ -2382,8 +2216,10 @@ export const VideoNode = memo(function VideoNode({
           range={videoClip.range}
           playhead={videoClip.playhead}
           isSubmitting={videoClip.isSubmitting}
-          confirmDisabled={!isVideoClipRangeValid(videoClip.duration, videoClip.range)
-            || !isVideoClipWebCodecsSupported()}
+          confirmDisabled={
+            !isVideoClipRangeValid(videoClip.duration, videoClip.range) ||
+            !isVideoClipWebCodecsSupported()
+          }
           filmstrip={videoClip.filmstrip}
           onRangeChange={(start, end) => videoClip.setRange(start, end)}
           onPlayheadChange={videoClip.scrubTo}
@@ -2477,11 +2313,11 @@ export const VideoNode = memo(function VideoNode({
           videoOutputFormat={localOutputFormat}
           onVideoOutputFormatChange={handleVideoOutputFormatChange}
           videoDraftMode={localVideoDraftMode}
-          onVideoDraftModeChange={isDraftFinalNode ? undefined : handleVideoDraftModeChange}
+          onVideoDraftModeChange={
+            isDraftFinalNode ? undefined : handleVideoDraftModeChange
+          }
           draftFinal={
-            isDraftFinalNode
-              ? { onBackToDraft: locateDraftSource }
-              : undefined
+            isDraftFinalNode ? { onBackToDraft: locateDraftSource } : undefined
           }
           voice={
             localProvider === "baidu-lipsync-p"

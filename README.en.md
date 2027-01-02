@@ -34,7 +34,7 @@ TakeFlow runs on your machine. Conversations, canvases, assets, and channel sett
 
 [Release notes](CHANGELOG.md) · [Canvas guide in Chinese](docs/canvas.md) · [Licensing](NOTICE.md)
 
-After starting Studio, open the [integration page](http://127.0.0.1:8300/integration) for framework-specific instructions, offline docs and package downloads.
+Open the [developer center](https://www.takeflow.ai/developers) for framework-specific instructions. For downloads matching your installed version, start Studio and open the [local offline kit](http://127.0.0.1:8300/integration).
 
 ## [Integrate with an AI coding assistant](docs/integration/AI-INTEGRATION.md)
 
@@ -51,7 +51,7 @@ Studio is the standalone workstation. The SDK and trusted node extensions are av
 - **Local assets**: generation results, uploads, subject library, and prompt library
 - **Bring your own providers**: custom OpenAI-compatible APIs, plus Token75, Manju Cat, Volcengine Ark, Alibaba Cloud Model Studio, Kling, Google Gemini, and Ollama
 
-This release does not include voice cloning, ComfyUI, digital humans, video-to-video, multi-track editing, accounts, or cloud sync. Connecting a reference video or audio clip to a video node shows an unsupported message.
+Local ComfyUI workflows support image and video generation. Video and audio reference support depends on the channel, model and mode. Check the video specifications in Settings. Voice cloning, digital humans, accounts and cloud sync are unavailable.
 
 ## Getting started
 
@@ -91,7 +91,7 @@ The server binds to 127.0.0.1. IndexedDB is scoped to the browser profile, hostn
 
 - Conversations, canvases, task records, and channel settings stay in the current browser
 - You enter API keys yourself. Requests go through local Route Handlers and are not stored in this repository
-- The server stores job receipts and results in the OS temp directory. New jobs trigger periodic cleanup of records older than 24 hours. Restarts and OS cleanup may interrupt recovery.
+- Job receipts and results live in `~/.takeflow/jobs` (override with `TAKEFLOW_JOB_DIR`). Docker Compose uses a named volume. Records expire after 24 hours and new submissions trigger periodic cleanup. Reopen the original canvas to resume polling with the original channel. If the receipt is missing, check the provider history. TakeFlow does not automatically resubmit the job.
 - Clearing browser data removes local records
 
 Do not commit `.env` files, API keys, or exported local data.

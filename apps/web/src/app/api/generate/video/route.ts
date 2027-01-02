@@ -137,7 +137,7 @@ export async function POST(request: Request) {
         );
     } catch {
       return NextResponse.json(
-        { ok: false, error: "无法登记任务，请检查本机临时目录后重试" },
+        { ok: false, error: "无法登记任务，请检查本机任务目录后重试" },
         { status: 503 },
       );
     }

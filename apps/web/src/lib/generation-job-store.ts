@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import type { PublicGenerationJob } from "./generation-jobs";
 
-const JOB_DIR = path.join(os.tmpdir(), "takeflow-generation-jobs");
+// The dev server, production server and test workers may use separate stores.
+const JOB_DIR = process.env.TAKEFLOW_JOB_DIR || path.join(os.homedir(), ".takeflow", "jobs");
+const legacy = process.env.TAKEFLOW_JOB_DIR ? undefined : path.join(os.tmpdir(), "takeflow-generation-jobs");
 export const JOB_TTL = 24 * 60 * 60 * 1000;
 export function digest(value: string) {
   return createHash("sha256").update(value).digest("hex");
@@ -28,9 +30,13 @@ async function cleanup() {
 
 // A durable reservation precedes the first upstream call, even across workers.
 export async function reserveJob(id: string, fingerprint: string) {
-  await mkdir(JOB_DIR, { recursive: true });
+  await mkdir(JOB_DIR, { recursive: true, mode: 0o700 });
   void cleanup().catch(() => undefined);
   const file = path.join(JOB_DIR, digest(id) + ".claim");
+  if (legacy) {
+    const old = await readRecent(path.join(legacy, digest(id) + ".claim"));
+    if (old !== null) return old === fingerprint ? "existing" : "conflict";
+  }
   const tmp = file + "." + randomUUID();
   try {
     await writeFile(tmp, fingerprint, { flag: "wx", mode: 0o600 });
@@ -56,13 +62,20 @@ export async function persistGenerationJob(job: PublicGenerationJob) {
   }
 }
 
-export async function loadGenerationJob(id: string): Promise<PublicGenerationJob | null> {
-  const file = jobPath(id);
+async function readRecent(file: string) {
   try {
     if (Date.now() - (await stat(file)).mtimeMs > JOB_TTL) return null;
-    const item = JSON.parse(await readFile(file, "utf8"));
-    return item?.id === id && ["processing","completed","failed"].includes(item.status) ? item : null;
-  } catch {
-    return null;
+    return await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
+}
+
+export async function loadGenerationJob(id: string): Promise<PublicGenerationJob | null> {
+  const raw = await readRecent(jobPath(id)) ??
+    (legacy ? await readRecent(path.join(legacy, digest(id) + ".json")) : null);
+  if (!raw) return null;
+  const item = JSON.parse(raw);
+  return item?.id === id && ["processing", "completed", "failed"].includes(item.status) ? item : null;
 }

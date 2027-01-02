@@ -21,6 +21,7 @@ export default defineConfig({
     { command: "node examples/serve.mjs", url: "http://127.0.0.1:3480" },
     {
       command: "pnpm --filter web start -p 3479",
+      env: { TAKEFLOW_JOB_DIR: process.cwd() + "/test-results/jobs" },
       url: baseURL,
       reuseExistingServer: false,
     },

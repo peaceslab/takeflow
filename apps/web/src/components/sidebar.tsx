@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { developerCenterUrl } from "@/lib/developer-center";
 import { CodeXml } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import {
@@ -239,10 +239,10 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       </div>
 
       <div className={`mt-auto pb-3 ${showLabel ? "px-3" : "px-2"}`}>
-        <Link href="/integration" title="开发者接入" aria-label="开发者接入" className="mb-2 flex h-9 items-center justify-center gap-2 rounded-xl text-sm text-zinc-400 hover:bg-white/8 hover:text-white">
+        <a href={developerCenterUrl} target="_blank" rel="noopener noreferrer" title="开发者接入" aria-label="开发者接入" className="mb-2 flex h-9 items-center justify-center gap-2 rounded-xl text-sm text-zinc-400 hover:bg-white/8 hover:text-white">
           <CodeXml className="size-5" />
           {showLabel && <span>开发者接入</span>}
-        </Link>
+        </a>
         <div className="mb-2">
           <GitHubCard collapsed={collapsed} />
         </div>

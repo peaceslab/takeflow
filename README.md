@@ -26,7 +26,7 @@ TakeFlow 在本机运行。对话、画布、资产和渠道设置存在浏览�
 
 **v0.1.0-alpha.1 · 桌面预览版**。无需密钥即可打开示例，改写脚本、调整节点、上传素材。运行生成时需配置相应模型，渠道可能收费。
 
-**[让 AI 帮你接入 TakeFlow](http://127.0.0.1:8300/integration)** · [离线集成指南](docs/integration/AI-INTEGRATION.md) · [私有素材接入](docs/integration/storage.md) · [独立视频规格引擎](docs/integration/video-specs.md) · [快速启动](docs/start.md) · [配置模型](docs/providers.md) · [常见问题](docs/faq.md) · [路线图](ROADMAP.md)
+**[让 AI 帮你接入 TakeFlow](https://www.takeflow.ai/developers)** · [离线集成指南](docs/integration/AI-INTEGRATION.md) · [私有素材接入](docs/integration/storage.md) · [独立视频规格引擎](docs/integration/video-specs.md) · [快速启动](docs/start.md) · [配置模型](docs/providers.md) · [常见问题](docs/faq.md) · [路线图](ROADMAP.md)
 
 ![TakeFlow 从示例到画布操作演示](docs/screenshots/tour.gif)
 
@@ -57,7 +57,7 @@ TakeFlow 在本机运行。对话、画布、资产和渠道设置存在浏览�
 - **本机资产**：生成结果、上传文件、主体库和提示词库
 - **自备渠道**：自定义 OpenAI 兼容接口，以及 Token75、漫剧猫、火山方舟、阿里云百炼、可灵、Google Gemini、Ollama
 
-当前版本不包含音频克隆、ComfyUI、数字人、参考视频生视频、多轨道剪辑、账号体系和云同步。视频节点接参考视频或音频时会提示不支持。
+支持本机 ComfyUI 图片和视频工作流。视频节点能否使用参考视频和音频取决于渠道、模型和模式，请在设置中核对视频规格。当前版本不包含音频克隆、数字人、账号体系和云同步。
 
 ## 运行
 
@@ -97,7 +97,7 @@ pnpm --filter web start
 
 - 对话、画布、任务记录和渠道设置存在当前浏览器
 - API Key 由你填写，请求时经本地 Route Handler 转发，不会写进仓库
-- 服务端任务号及结果暂存于系统临时目录，超过 24 小时后在后续任务触发的清理中移除。临时目录被清理或进程中断可能导致任务无法恢复。
+- 服务端将任务回执和结果保存在 `~/.takeflow/jobs`，可用 `TAKEFLOW_JOB_DIR` 指定目录。Docker Compose 使用命名卷。记录超过 24 小时后失效，后续新任务会触发定期清理。重启后重新打开原画布，有上游任务号时可用原渠道续查。没有回执时请核对渠道记录，工作站不会自动重新提交。
 - 清浏览器数据会丢掉本机记录
 
 不要把 `.env`、密钥或本机导出的数据提交到 Git。

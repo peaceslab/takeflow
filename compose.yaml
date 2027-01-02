@@ -4,3 +4,7 @@ services:
     ports:
       - "127.0.0.1:8300:8300"
     init: true
+    volumes:
+      - takeflow-jobs:/home/node/.takeflow/jobs
+volumes:
+  takeflow-jobs:
