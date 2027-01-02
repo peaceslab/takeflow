@@ -5,6 +5,7 @@ export type ProviderAuth = { baseUrl: string; apiKey: string };
 export type TaskStatus = "queued" | "processing" | "completed" | "failed";
 
 export type ImageRequest = {
+  channelId?: string;
   model: string;
   prompt: string;
   resolution: ImageResolution;

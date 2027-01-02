@@ -3,7 +3,10 @@
  * 这里只能放纯数据：实现放在各自的 provider 文件里，并在 registry.ts 登记。
  */
 export const MEDIA_PROTOCOLS = [
+  { id: "gemini-relay-image", capability: "image", label: "Gemini 中转生图（Bearer）", path: "POST /v1beta/models/{model}:generateContent" },
+  { id: "openrouter-image", capability: "image", label: "OpenRouter 生图", path: "POST /api/v1/images" },
   { id: "openai-images", capability: "image", label: "OpenAI 生图", path: "POST /v1/images/generations" },
+  { id: "chat-image", capability: "image", label: "对话接口生图", path: "POST /v1/chat/completions" },
   { id: "mj-proxy", capability: "image", label: "Midjourney Proxy", path: "POST /mj/submit/imagine" },
   { id: "media-image", capability: "image", label: "媒体接口生图", path: "POST /v1/media/generate" },
   { id: "ark-image", capability: "image", label: "火山方舟生图", path: "POST /api/v3/images/generations" },
@@ -56,6 +59,10 @@ export const MEDIA_PROTOCOLS = [
     label: "Replicate 语音",
     path: "POST api.replicate.com/v1/models/{model}/predictions",
   },
+  { id: "token75-audio", capability: "audio", label: "Token75 Seed TTS", path: "POST /v1/audio/generations" },
+  { id: "dashscope-speech", capability: "audio", label: "百炼 Qwen TTS", path: "POST /api/v1/services/aigc/multimodal-generation/generation" },
+  { id: "gemini-speech", capability: "audio", label: "Gemini 语音（Interactions）", path: "POST /v1beta/interactions" },
+  { id: "openrouter-speech", capability: "audio", label: "OpenRouter 语音", path: "POST /api/v1/audio/speech" },
   { id: "openai-speech", capability: "audio", label: "OpenAI 语音", path: "POST /v1/audio/speech" },
   { id: "media-audio", capability: "audio", label: "媒体接口语音", path: "POST /v1/media/generate" },
 ] as const;
@@ -65,21 +72,3 @@ type MediaProtocol = (typeof MEDIA_PROTOCOLS)[number];
 export type ImageProtocolId = Extract<MediaProtocol, { capability: "image" }>["id"];
 export type VideoProtocolId = Extract<MediaProtocol, { capability: "video" }>["id"];
 export type AudioProtocolId = Extract<MediaProtocol, { capability: "audio" }>["id"];
-
-/**
- * 中转 / 聚合平台常把同一类能力同时挂在「OpenAI 兼容」和「媒体接口」两种路由下。
- * 主路由报「协议不对」时，按这里的顺序再试同族路由，尽量避免用户手动改协议。
- */
-export const PROTOCOL_FALLBACKS: Record<string, string[]> = {
-  "openai-images": ["media-image"],
-  "media-image": ["openai-images"],
-  "openai-video": ["media-video"],
-  "media-video": ["openai-video"],
-};
-
-/** 提交时的协议尝试顺序：主协议优先，再依次是它的同族备选。 */
-export function protocolAttempts(protocol: string): string[] {
-  return [protocol, ...(PROTOCOL_FALLBACKS[protocol] || [])].filter(
-    (id, index, list) => Boolean(id) && list.indexOf(id) === index,
-  );
-}

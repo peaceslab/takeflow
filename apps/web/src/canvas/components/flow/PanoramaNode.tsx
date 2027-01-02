@@ -823,8 +823,7 @@ export const PanoramaNode = memo(function PanoramaNode({
           predecessorInfo={
             hasInputs
               ? {
-                  total: allInputs.length,
-                  completed: completedInputs.length,
+                  inputs: allInputs,
                   hasUnfinished: hasUnfinishedInputs,
                 }
               : undefined

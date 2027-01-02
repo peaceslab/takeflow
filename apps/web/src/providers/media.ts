@@ -14,7 +14,14 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function isOkCode(code: unknown) {
-  return code == null || code === 200 || code === 0;
+  return code == null || ["0", "200", "202"].includes(String(code));
+}
+
+function isFailure(record: Record<string, unknown> | null) {
+  if (!record) return true;
+  return !isOkCode(record.code) || record.success === false ||
+    [record.state, record.status].some(value => FAILED.includes(textOf(value).toLowerCase())) ||
+    !!textOf(record.error) || !!textOf(asRecord(record.error)?.message);
 }
 
 async function submit(auth: ProviderAuth, payload: Record<string, unknown>) {
@@ -26,9 +33,10 @@ async function submit(auth: ProviderAuth, payload: Record<string, unknown>) {
   });
   const data = await response.json().catch(() => null);
   const taskId = extractManjuTaskId(data);
-  if (!response.ok || !isOkCode(manjuPayload(data)?.code) || !taskId) {
+  const failed = isFailure(asRecord(data)) || isFailure(manjuPayload(data));
+  if (!response.ok || failed || !taskId) {
     throw new ProviderError(
-      manjuError(data, response.status) || "渠道没有返回任务 ID",
+      response.ok && !failed ? "渠道没有返回任务 ID" : manjuError(manjuPayload(data), response.status),
       response.ok ? 502 : response.status,
     );
   }
@@ -49,65 +57,52 @@ async function status(auth: ProviderAuth, taskId: string, hasResult: (record: Re
   if (!response.ok || !record) {
     throw new ProviderError(manjuError(data, response.status), response.ok ? 502 : response.status);
   }
-  if (!isOkCode(record.code)) {
-    return { status: "failed", record, error: manjuError(data, response.status) } satisfies MediaStatus;
+  if (isFailure(asRecord(data)) || isFailure(record)) {
+    return { status: "failed", record, error: manjuError(record, response.status) } satisfies MediaStatus;
   }
-
-  const state = textOf(record.state).toLowerCase();
-  const statusText = textOf(record.status).toLowerCase();
-  const nested = asRecord(record.error);
-  const error = textOf(record.error) || textOf(nested?.message) || textOf(nested?.msg);
-  const done = DONE.includes(state) || DONE.includes(statusText);
-  const failed = FAILED.includes(state) || FAILED.includes(statusText);
-  const final = record.is_final === true || done || failed;
+  const states = [record.state, record.status].map(value => textOf(value).toLowerCase()).filter(Boolean);
+  const final = record.is_final === true || states.some(state => DONE.includes(state));
   const ready = hasResult(record);
-
-  let next: TaskStatus;
-  if (failed || (final && !ready && (Boolean(error) || !done))) next = "failed";
-  else if (ready && final) next = "completed";
-  else if (state === "running" || statusText === "running" || statusText.includes("process")) next = "processing";
-  else next = "queued";
-  return { status: next, record, error: error || manjuError(data, response.status) } satisfies MediaStatus;
+  if (final && !ready) {
+    return { status: "failed", record, error: "渠道任务已完成，但没有返回媒体地址" } satisfies MediaStatus;
+  }
+  const running = states.some(state => state === "running" || state.includes("process"));
+  const complete = ready && (final || (!states.length && record.is_final !== false));
+  return { status: complete ? "completed" : running ? "processing" : "queued", record, error: "" } satisfies MediaStatus;
 }
 
 function pushUrl(urls: string[], value: unknown) {
   const text = textOf(value);
-  if (text) {
+  if (/^(https?:\/\/|data:|\/)/i.test(text)) {
     urls.push(text);
     return;
   }
   const record = asRecord(value);
-  const nested = textOf(record?.url) || textOf(record?.image_url);
-  if (nested) urls.push(nested);
+  const nested = textOf(record?.url) || textOf(record?.image_url) || textOf(asRecord(record?.image_url)?.url);
+  if (nested) pushUrl(urls, nested);
 }
 
-function imageUrls(record: Record<string, unknown>) {
+function mediaUrls(record: Record<string, unknown>, kind: "image" | "video" | "audio") {
   const urls: string[] = [];
-  pushUrl(urls, record.result_url);
-  pushUrl(urls, record.image_url);
-  pushUrl(urls, record.url);
-  for (const key of ["images", "image_urls", "results"]) {
-    const list = record[key];
-    if (Array.isArray(list)) list.forEach((item) => pushUrl(urls, item));
+  for (const value of [record, record.content, record.result, record.output]) {
+    const row = asRecord(value);
+    if (!row) {
+      if (Array.isArray(value)) value.forEach(item => pushUrl(urls, item));
+      else if (/^(https?:|data:)/.test(textOf(value))) pushUrl(urls, value);
+      continue;
+    }
+    for (const key of ["result_url", `${kind}_url`, "url", `${kind}s`, `${kind}_urls`, "results"]) {
+      const field = row[key];
+      if (Array.isArray(field)) field.forEach(item => pushUrl(urls, item));
+      else pushUrl(urls, field);
+    }
   }
   return [...new Set(urls)];
 }
 
-function videoUrl(record: Record<string, unknown>) {
-  const content = asRecord(record.content);
-  return textOf(record.result_url) || textOf(content?.video_url) || textOf(asRecord(content?.video_url)?.url);
-}
-
-function audioUrl(record: Record<string, unknown>) {
-  const content = asRecord(record.content);
-  return (
-    textOf(record.result_url) ||
-    textOf(record.audio_url) ||
-    textOf(record.url) ||
-    textOf(content?.audio_url) ||
-    textOf(asRecord(content?.audio_url)?.url)
-  );
-}
+const imageUrls = (record: Record<string, unknown>) => mediaUrls(record, "image");
+const videoUrl = (record: Record<string, unknown>) => mediaUrls(record, "video")[0];
+const audioUrl = (record: Record<string, unknown>) => mediaUrls(record, "audio")[0];
 
 /** 漫剧猫等中转的统一媒体接口：提交拿任务 ID，再查状态。 */
 export const mediaImage: ImageProvider<"media-image"> = {

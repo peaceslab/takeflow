@@ -59,6 +59,13 @@ import { getProviderDiscountBadge } from "@canvas/lib/flow/providerDiscountBadge
 import { ProviderDiscountBadge } from "@canvas/components/flow/ProviderDiscountBadge";
 import { useAccountSettingsStore } from "@canvas/stores/accountSettingsStore";
 import { useReferencePickStore } from "@canvas/stores/referencePickStore";
+import type { PredecessorNodeData } from "@canvas/lib/flow/predecessor";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@canvas/components/ui/tooltip";
 import { Card } from "@canvas/components/ui/card";
 import { PromptLibraryDialog } from "@canvas/components/flow/prompt-library/PromptLibraryDialog";
 import {
@@ -85,6 +92,7 @@ import {
   ChevronDown,
   X,
   Settings2,
+  FileText,
   ImageIcon,
   Video,
   Music2,
@@ -251,8 +259,7 @@ export interface NodeOperationPanelProps {
   textareaMinHeight?: string;
   // 前置节点状态
   predecessorInfo?: {
-    total: number;
-    completed: number;
+    inputs: PredecessorNodeData[];
     hasUnfinished: boolean;
   };
   // 🎯 是否可以生成（基于模式和必需字段）
@@ -1820,6 +1827,7 @@ export function NodeOperationPanel({
     onPromptChange(current ? `${current}\n\n${item.prompt}` : item.prompt);
     setLibrarySyncToken((token) => (token ?? 0) + 1);
   };
+  const { fitView } = useReactFlow();
   const panelCornerActions = (
     <div className="flex shrink-0 items-start justify-between gap-3">
       {draftFinal ? (
@@ -1842,6 +1850,38 @@ export function NodeOperationPanel({
         </div>
       ) : (
         <div className="flex flex-1 min-w-0 flex-wrap items-center gap-2 max-h-48 overflow-y-auto nodrag">
+          <TooltipProvider delayDuration={200}>
+            {predecessorInfo?.inputs.map(({ nodeId, nodeType, nodeName, result }) => {
+              if (nodeType !== "textNode") return null;
+              const text = String(result ?? "").trim();
+              return (
+                <Tooltip key={nodeId}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`${t("ops.locatePredecessor")} ${nodeName}`}
+                      className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (expanded) switchPresentationMode(false);
+                        void fitView({ nodes: [{ id: nodeId }], padding: 0.3, duration: 350 });
+                      }}
+                    >
+                      <FileText className="size-5" aria-hidden />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="z-[99999] max-w-xs [overflow-wrap:anywhere]">
+                    <div className="font-medium">{nodeName}</div>
+                    {text && (
+                      <p className="mt-1 line-clamp-6 whitespace-pre-wrap text-xs text-muted-foreground">
+                        {text}
+                      </p>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </TooltipProvider>
           <DndContext
             sensors={sensors}
             collisionDetection={pointerWithin}
@@ -2015,12 +2055,16 @@ export function NodeOperationPanel({
   const cardContent = (
     <div
       className={cn(
+        "relative",
         expanded
           ? // expanded：纵向 flex 撑满弹窗，编辑器 flex-1 自适应剩余高度，工具栏固定底部。
             "flex h-full min-h-0 flex-col gap-3"
           : "space-y-3",
       )}
     >
+      {error && status === "failed" && (
+        <NodeFailureNoticeBanner nodeId={nodeId} error={error} expanded={expanded} />
+      )}
       {panelCornerActions}
 
       {/* 仅图片节点：选择 slash 项后只在上方显示标签，删除即移除 */}
@@ -3649,9 +3693,6 @@ export function NodeOperationPanel({
         </div>
       )}
 
-      {error && status === "failed" ? (
-        <NodeFailureNoticeBanner nodeId={nodeId} error={error} />
-      ) : null}
     </div>
   );
 

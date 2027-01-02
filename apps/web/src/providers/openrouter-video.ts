@@ -67,6 +67,9 @@ export const routerVideo: VideoProvider<"openrouter-video"> = {
     });
     const data = asRecord(await response.json().catch(() => null));
     const id = textOf(data?.id);
+    if (data?.error || normalizeJobStatus(data?.status) === "failed") {
+      throw new ProviderError(errorMessage(data, 502), response.ok ? 502 : response.status);
+    }
     if (!response.ok || !id)
       throw new ProviderError(
         response.ok
@@ -95,7 +98,7 @@ export const routerVideo: VideoProvider<"openrouter-video"> = {
         response.ok ? 502 : response.status,
       );
     const status = normalizeJobStatus(data.status);
-    if (!status || status === "failed")
+    if (!status || status === "failed" || data.error)
       return { status: "failed", error: errorMessage(data, 502) };
     if (status !== "completed")
       return {

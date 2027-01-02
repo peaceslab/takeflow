@@ -42,8 +42,9 @@ const CHAT_MARKERS =
 /** 按名称预选用途；都匹配不上时归为 unknown，让模型在节点里以「未分类」露出，而不是被当成对话藏起来。 */
 export function guessCapability(id: string): ModelCapability {
   const value = id.toLowerCase();
-  if (AUDIO_MARKERS.test(value) || AUDIO_KEYWORDS.some((keyword) => value.includes(keyword))) return "audio";
   if (VIDEO_MARKERS.test(value)) return "video";
+  if (/gpt-4o(?:-mini)?-audio-preview/.test(value)) return "chat";
+  if (AUDIO_MARKERS.test(value) || AUDIO_KEYWORDS.some((keyword) => value.includes(keyword))) return "audio";
   if (IMAGE_MARKERS.test(value)) return "image";
   if (KLING_IMAGE_MARKERS.test(value)) return "image";
   if (VIDEO_KEYWORDS.some((keyword) => value.includes(keyword))) return "video";
@@ -86,5 +87,6 @@ const META_CAPABILITY: Record<string, ModelCapability> = {
 /** 用 /models 里的能力字段定用途，无法确定时返回 null，回退到名字猜测。 */
 export function capabilityFromModelMeta(type?: string): ModelCapability | null {
   if (!type) return null;
-  return META_CAPABILITY[type.trim().toLowerCase()] ?? null;
+  const key = type.trim().toLowerCase().replaceAll("_", "-");
+  return Object.hasOwn(META_CAPABILITY, key) ? META_CAPABILITY[key] : null;
 }

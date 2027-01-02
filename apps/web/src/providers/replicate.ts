@@ -67,33 +67,42 @@ async function readPrediction(auth: ProviderAuth, id: string) {
   return asRecord(data) || {};
 }
 
-/** 读模型最新版本的输入 schema 组装请求体，拉不到就退回通用字段。 */
-async function buildInput(auth: ProviderAuth, model: string, intent: MediaIntent) {
-  try {
-    const response = await fetch(`${apiRoot(auth.baseUrl)}/models/${modelPath(model)}`, {
-      headers: replicateHeaders(auth.apiKey),
-      cache: "no-store",
-    });
-    if (response.ok) {
-      const data = asRecord(await response.json().catch(() => null));
-      const schema = resolveInputSchema(asRecord(data?.latest_version)?.openapi_schema);
-      if (schema) return buildModelInput(schema, intent);
-    }
-  } catch {
-    // 退回通用字段
+function predictionTarget(auth: ProviderAuth, model: string) {
+  const [name, version, ...extra] = model.split(":");
+  if (extra.length || (version !== undefined && !/^[a-zA-Z0-9_-]+$/.test(version))) {
+    throw new ProviderError("Replicate 模型版本无效，请填写 owner/name 或 owner/name:version", 400);
   }
-  return fallbackInput(intent);
+  const root = apiRoot(auth.baseUrl);
+  const base = `${root}/models/${modelPath(name)}`;
+  return {
+    version,
+    schema: version ? `${base}/versions/${version}` : base,
+    submit: version ? `${root}/predictions` : `${base}/predictions`,
+  };
+}
+
+async function buildInput(auth: ProviderAuth, model: string, intent: MediaIntent) {
+  const target = predictionTarget(auth, model);
+  const data = await fetch(target.schema, {
+    headers: replicateHeaders(auth.apiKey),
+    signal: AbortSignal.timeout(8000),
+    cache: "no-store",
+  }).then(response => response.ok ? response.json() : null).catch(() => null);
+  const schema = resolveInputSchema((target.version ? data : data?.latest_version)?.openapi_schema);
+  return schema ? buildModelInput(schema, intent) : fallbackInput(intent);
 }
 
 async function submit(auth: ProviderAuth, model: string, input: Record<string, unknown>) {
-  const response = await fetch(`${apiRoot(auth.baseUrl)}/models/${modelPath(model)}/predictions`, {
+  const target = predictionTarget(auth, model);
+  const response = await fetch(target.submit, {
     method: "POST",
     headers: replicateHeaders(auth.apiKey),
-    body: JSON.stringify({ input }),
+    body: JSON.stringify({ input, version: target.version }),
     cache: "no-store",
   });
   const data = await response.json().catch(() => null);
   const id = textOf(asRecord(data)?.id);
+  if (data?.error || predictionStatus(textOf(data?.status)) === "failed") throw new ProviderError(predictionError(data));
   if (!response.ok || !id) {
     throw new ProviderError(
       response.ok ? "Replicate 没有返回任务 ID" : errorMessage(data, response.status),
@@ -105,7 +114,7 @@ async function submit(auth: ProviderAuth, model: string, input: Record<string, u
 
 function pollResult(record: Record<string, unknown>) {
   const status = predictionStatus(textOf(record.status));
-  if (status === "failed") return { status, error: predictionError(record) } as const;
+  if (status === "failed" || record.error) return { status: "failed", error: predictionError(record) } as const;
   if (status !== "completed") return { status } as const;
   return { status, urls: outputUrls(record.output) } as const;
 }
@@ -171,6 +180,7 @@ export const replicateAudio: AudioProvider<"replicate-audio"> = {
       references: [],
       ratio: "1:1",
       resolution: "1K",
+      speech: true,
       voice: request.voice,
     };
     const input = await buildInput(auth, request.model, intent);

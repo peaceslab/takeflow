@@ -38,14 +38,14 @@ export function CustomChannelPanel({
         body: JSON.stringify({ baseUrl: draft.baseUrl, apiKey: draft.apiKey }),
       });
       const data = (await response.json().catch(() => null)) as
-        | { ok?: boolean; models?: Array<{ id: string }>; error?: string }
+        | { ok?: boolean; note?: string; models?: Array<{ id: string }>; error?: string }
         | null;
       if (!response.ok || !data?.ok) {
         setFeedback({ ok: false, text: data?.error || "无法连接这个渠道" });
         return;
       }
       const count = data.models?.length ?? 0;
-      setFeedback({ ok: true, text: count ? `连接成功，读到 ${count} 个模型` : "连接成功，但没有返回模型" });
+      setFeedback({ ok: true, text: data.note || (count ? `已读取 ${count} 个模型，未验证生成权限` : "未返回模型，无法验证生成权限") });
     } catch (error) {
       setFeedback({ ok: false, text: error instanceof Error ? error.message : "无法连接这个渠道" });
     } finally {

@@ -29,15 +29,16 @@ export function bearerHeaders(apiKey: string, extra?: HeadersInit): HeadersInit 
 export function errorMessage(data: unknown, status: number) {
   if (data && typeof data === "object") {
     const record = data as {
-      error?: { message?: string } | string;
+      error?: { message?: string; detail?: string } | string;
+      msg?: string;
       message?: string;
       detail?: string;
     };
-    const raw =
-      (typeof record.error === "string" ? record.error.trim() : record.error?.message) ||
-      record.message ||
-      record.detail ||
-      "";
+    const raw = [
+      typeof record.error === "string" ? record.error : record.error?.message,
+      typeof record.error === "object" ? record.error?.detail : undefined,
+      record.message, record.detail, record.msg,
+    ].find((value): value is string => typeof value === "string" && !!value.trim())?.trim() || "";
     if (/panic/i.test(raw)) {
       return `渠道内部出错，请换模型或稍后重试（${raw}）`;
     }

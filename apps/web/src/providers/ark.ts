@@ -74,8 +74,10 @@ export const arkImage: ImageProvider<"ark-image"> = {
       }),
     });
     const data = await response.json().catch(() => null);
+    if (!response.ok || data?.error) throw new ProviderError(errorMessage(data, response.status), response.ok ? 502 : response.status);
     const images = extractImages(data, root);
-    if (!response.ok) throw new ProviderError(errorMessage(data, response.status), response.status);
+    const rejected = Array.isArray(data?.data) && data.data.find((item: unknown) => asRecord(item)?.error);
+    if (!images.length && rejected) throw new ProviderError(errorMessage(rejected, 502));
     if (!images.length) throw new ProviderError("渠道没有返回图片");
     return { images };
   },
@@ -102,15 +104,19 @@ export const arkVideo: VideoProvider<"ark-video"> = {
         ),
         resolution: request.resolution.toLowerCase(),
         ratio: request.ratio,
-        duration: request.duration,
+        duration: request.omitDuration ? undefined : request.duration,
         ...(isSeedanceV1(request.model) ? { watermark: false } : { generate_audio: request.hasSound !== false }),
       }),
     });
     const data = await response.json().catch(() => null);
-    const taskId = textOf(manjuPayload(data)?.id);
+    const record = manjuPayload(data);
+    if (record?.error || normalizeJobStatus(record?.status) === "failed") {
+      throw new ProviderError(errorMessage(record, 502), response.ok ? 502 : response.status);
+    }
+    const taskId = textOf(record?.id);
     if (!response.ok || !taskId) {
       throw new ProviderError(
-        manjuError(data, response.status) || "渠道没有返回任务 ID",
+        response.ok ? "火山方舟没有返回任务 ID" : manjuError(data, response.status),
         response.ok ? 502 : response.status,
       );
     }
@@ -130,8 +136,10 @@ export const arkVideo: VideoProvider<"ark-video"> = {
     const content = asRecord(record.content);
     const url = textOf(content?.video_url) || textOf(asRecord(content?.video_url)?.url);
     const status = normalizeJobStatus(record.status) || "queued";
-    if (status === "failed" || (status === "completed" && !url)) {
-      return { status: "failed", error: textOf(asRecord(record.error)?.message) || "视频生成失败" };
+    if (status === "failed" || record.error || (status === "completed" && !url)) {
+      const detail = textOf(asRecord(record.error)?.message) || textOf(record.error) || textOf(record.message);
+      const reason = record.status === "expired" ? "火山方舟视频任务已过期" : status === "completed" ? "火山方舟没有返回视频地址" : "视频生成失败";
+      return { status: "failed", error: detail || reason };
     }
     if (status === "completed") return { status, videos: [url] };
     return { status };

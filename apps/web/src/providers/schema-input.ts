@@ -136,6 +136,7 @@ export type MediaIntent = {
   /** 视频：文生 / 图生 / 参考图；未传时按有没有参考图推断。 */
   mode?: string;
   /** 语音：音色。schema 里有 voice 字段时才会带上。 */
+  speech?: boolean;
   voice?: string;
 };
 
@@ -191,6 +192,10 @@ function applyReferences(out: Record<string, unknown>, props: Record<string, Jso
   if (intent.mode === "text-to-video" || !references.length) return;
   const multi = MULTI_IMAGE_FIELDS.find((name) => props[name]);
   const single = SINGLE_IMAGE_FIELDS.find((name) => props[name]);
+  if (intent.mode === "image-to-image") {
+    if (!multi && !single) throw new Error("此模型的输入定义不支持参考图");
+    if (references.length > (multi ? props[multi].maxItems ?? Infinity : 1)) throw new Error("参考图数量超出模型限制");
+  }
   if (multi && references.length > 1) out[multi] = references;
   else if (single) out[single] = references[0];
   else if (multi) out[multi] = references;
@@ -210,7 +215,8 @@ function applySize(out: Record<string, unknown>, props: Record<string, JsonSchem
   }
   if (props.aspect_ratio) out.aspect_ratio = pickRatio(props.aspect_ratio, intent.ratio);
   if (props.resolution && Array.isArray(props.resolution.enum)) {
-    out.resolution = pickClosest(props.resolution.enum, resolutionNumber(intent.resolution), intent.resolution);
+    const exact = props.resolution.enum.find(value => String(value).toLowerCase() === intent.resolution.toLowerCase());
+    out.resolution = exact ?? pickClosest(props.resolution.enum, resolutionNumber(intent.resolution), intent.resolution);
   }
   if (props.size && !out.image_size && !out.aspect_ratio && !out.resolution) {
     const { width, height } = imagePixels(intent.resolution, intent.ratio);
@@ -234,7 +240,8 @@ function applyDuration(out: Record<string, unknown>, props: Record<string, JsonS
 /** schema 拉不到时的兜底：只发最常见、各大平台都认的字段。 */
 export function fallbackInput(intent: MediaIntent): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  if (intent.prompt) out.prompt = intent.prompt;
+  if (intent.mode === "image-to-image" && intent.references.length > 1) throw new Error("暂时无法读取模型输入定义，未提交多张参考图");
+  if (intent.prompt) out[intent.speech ? "text" : "prompt"] = intent.prompt;
   if (intent.mode !== "text-to-video" && intent.references[0]) out.image_url = intent.references[0];
   return out;
 }
@@ -242,10 +249,29 @@ export function fallbackInput(intent: MediaIntent): Record<string, unknown> {
 /** 按模型 schema 组装请求体。 */
 export function buildModelInput(schema: InputSchema, intent: MediaIntent): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  if (intent.speech) {
+    const field = ["text", "input", "prompt"].find(key => schema.properties[key]);
+    if (!field) throw new Error("该模型未声明可用的语音文本输入字段");
+    out[field] = intent.prompt;
+    const voice = ["voice_id", "voice"].find(key => schema.properties[key]);
+    if (voice && intent.voice) out[voice] = intent.voice;
+    return out;
+  }
   if (intent.prompt) {
     // 生图 / 视频用 prompt，语音模型多数用 text，按 schema 里实际有的字段发。
     if (schema.properties.prompt) out.prompt = intent.prompt;
     else if (schema.properties.text) out.text = intent.prompt;
+  }
+  if (intent.mode === "image-to-image" || intent.mode === "text-to-image") {
+    if (schema.properties.num_images) out.num_images = 1;
+    if (schema.properties.num_outputs) out.num_outputs = 1;
+    const ratio = schema.properties.aspect_ratio?.enum;
+    if (ratio?.length && !ratio.includes(intent.ratio)) throw new Error("图片比例仅支持 " + ratio.join(" / "));
+    const tiers = schema.properties.resolution?.enum;
+    if (tiers?.length && tiers.every(value => /^\d+(?:\.\d+)?k$/i.test(String(value))) &&
+        !tiers.some(value => String(value).toLowerCase() === intent.resolution.toLowerCase())) {
+      throw new Error("图片分辨率仅支持 " + tiers.join(" / "));
+    }
   }
   if (intent.voice && schema.properties.voice) out.voice = intent.voice;
   applyReferences(out, schema.properties, intent);

@@ -59,7 +59,7 @@ export function usePredecessorInputs(currentNodeId: string) {
       );
 
       const signature = allInputs
-        .map((i) => `${i.nodeId}|${i.status}|${String(i.result ?? "")}`)
+        .map((i) => `${i.nodeId}|${i.nodeType}|${i.nodeName}|${i.status}|${String(i.result ?? "")}`)
         .join("||");
 
       return { signature, allInputs, completedInputs };

@@ -96,6 +96,7 @@ export async function startImage(
   const result = await callApi<{ images: string[]; taskIds: string[] }>(
     "/api/generate/image",
     {
+      channelId: target.channelId,
       ...targetBody(target),
       model: params.model,
       prompt,
@@ -264,7 +265,8 @@ export async function waitAudio(
   origin?: string,
 ) {
   if (!taskId.trim()) return { ok: false, error: "缺少任务 ID" };
-  await sleep(2000);
+  const interval = target.protocol === "token75-audio" ? 3000 : 2000;
+  await sleep(interval);
 
   let error = "";
   let misses = 0;
@@ -284,7 +286,7 @@ export async function waitAudio(
     } else if (result.status === "completed" && result.audio) {
       return { ok: true, audio: result.audio };
     }
-    await sleep(2000);
+    await sleep(interval);
   }
 
   return { ok: false, error: error || "语音生成超时" };

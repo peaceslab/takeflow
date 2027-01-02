@@ -1,3 +1,4 @@
+import { protocolsFor } from "@/lib/model-catalog";
 import { NextResponse } from "next/server";
 import { acceptAudioJob, executeAudioGeneration } from "@/lib/generation-jobs";
 import { explainProtocolError } from "@/lib/model-error";
@@ -17,18 +18,11 @@ type Body = {
 
 export const maxDuration = 300;
 
-const AUDIO_PROTOCOLS = new Set([
-  "openai-speech",
-  "media-audio",
-  "fal-audio",
-  "replicate-audio",
-]);
-
 /** 按模型协议做文字转语音。OpenAI 兼容接口直接返回音频，媒体接口提交后再轮询。 */
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as Body;
   const protocol = body.protocol?.trim() || "openai-speech";
-  if (!AUDIO_PROTOCOLS.has(protocol)) {
+  if (!protocolsFor("audio").some(item => item.id === protocol)) {
     return badRequest(`不支持的语音协议：${protocol}`);
   }
   const auth = readAuth(body);

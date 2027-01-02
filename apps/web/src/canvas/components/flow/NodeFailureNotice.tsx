@@ -87,7 +87,7 @@ export function NodeFailureStatusHint({
         onCloseAutoFocus={(event) => event.preventDefault()}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <p className="max-h-48 overflow-y-auto select-text whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">
+        <p className="max-h-48 overflow-y-auto select-text whitespace-pre-wrap [overflow-wrap:anywhere] text-xs leading-relaxed text-foreground">
           {error}
         </p>
       </PopoverContent>
@@ -98,9 +98,11 @@ export function NodeFailureStatusHint({
 export function NodeFailureNoticeBanner({
   nodeId,
   error,
+  expanded,
 }: {
   nodeId: string | null;
   error: string;
+  expanded: boolean;
 }) {
   const t = useTranslations("flow");
   const pending = useNodeFailureNoticePending(nodeId, error);
@@ -140,7 +142,8 @@ export function NodeFailureNoticeBanner({
 
   return (
     <div
-      className="flex items-start gap-2 text-xs text-foreground/80"
+      role="alert"
+      className={`absolute inset-x-0 z-30 flex items-start gap-2 rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-lg nodrag nopan nowheel prevent-zoom ${expanded ? "top-0" : "bottom-full mb-4"}`}
       onMouseEnter={() => {
         hoveringRef.current = true;
         if (timerRef.current == null) return;
@@ -160,7 +163,7 @@ export function NodeFailureNoticeBanner({
         }, remainingRef.current);
       }}
     >
-      <p className="min-w-0 flex-1 select-text whitespace-pre-wrap break-words leading-relaxed">
+      <p className="max-h-24 min-w-0 flex-1 overflow-y-auto overscroll-contain select-text whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed">
         {error}
       </p>
       <button

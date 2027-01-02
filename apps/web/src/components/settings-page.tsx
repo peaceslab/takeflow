@@ -267,6 +267,7 @@ export function SettingsPage() {
         ok: boolean;
         error?: string;
         message?: string;
+        note?: string;
         models?: Array<{ id: string }>;
       };
       if (!result.ok) {
@@ -275,7 +276,7 @@ export function SettingsPage() {
       }
       setFeedback({
         ok: true,
-        text: result.models ? `连接成功，渠道提供 ${result.models.length} 个模型。` : result.message || "连接成功。",
+        text: result.note || (result.models ? `已读取 ${result.models.length} 个模型，未验证生成权限。` : result.message || "连接成功。"),
       });
     } catch {
       setFeedback({ ok: false, text: "无法请求本地代理" });
@@ -713,10 +714,10 @@ const CHANNEL_NOTES: Record<CloudChannelId, ReactNode> = {
   token75: (
     <>
       NewAPI 中转。在控制台创建 API Key（<code>sk-</code> 开头），Base URL 填站点根地址即可，本地代理会自动补上{" "}
-      <code>/v1</code>。对话走 <code>POST /v1/chat/completions</code>，图片走{" "}
+      <code>/v1</code>。对话走 <code>POST /v1/chat/completions</code>，GPT-Image-2 默认使用「对话接口生图」。其他图片模型默认走{" "}
       <code>POST /v1/images/generations</code>，Gemini 生图走{" "}
-      <code>POST /v1beta/models/{"{model}"}:generateContent</code>，语音走 <code>POST /v1/audio/speech</code>
-      。视频和图片按每个模型自己的协议提交，默认先走 OpenAI 兼容接口。名称带 official、guanfang、官转、官方的
+      <code>POST /v1beta/models/{"{model}"}:generateContent</code>，seed-tts-3 走 <code>POST /v1/audio/generations</code>，其他语音默认走 <code>POST /v1/audio/speech</code>
+      。视频和图片按每个模型自己的协议提交。名称带 official、guanfang、官转、官方的
       Seedance / Seedream 会预填火山方舟协议。别的平台命名可能不同，生成失败时到模型列表里改协议。保存密钥后拉取模型列表，再打开要用的模型。
     </>
   ),

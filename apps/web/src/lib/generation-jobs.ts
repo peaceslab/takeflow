@@ -1,14 +1,11 @@
-import { isMjImagine, fixedSeedreamTier } from "./image-models";
+import { dashscopeSpeech } from "@/providers/dashscope";
 import type { ImageQuality, ImageRatio, ImageResolution } from "@/lib/image-models";
 import { splitOpenAIBase } from "@/lib/custom-channels";
 import { digest, reserveJob, JOB_TTL, loadGenerationJob, persistGenerationJob } from "@/lib/generation-job-store";
-import { explainProtocolError, isProtocolMismatch } from "@/lib/model-error";
+import { explainProtocolError } from "@/lib/model-error";
 import { errorMessage } from "@/lib/upstream";
-import { falAudio } from "@/providers/fal";
-import { mediaAudio } from "@/providers/media";
-import { protocolAttempts } from "@/providers/protocols";
-import { replicateAudio } from "@/providers/replicate";
-import { findImageProvider, findVideoProvider } from "@/providers/registry";
+import { geminiSpeech } from "@/providers/gemini";
+import { findQueuedAudioProvider, findImageProvider, findVideoProvider } from "@/providers/registry";
 import type { AudioProvider, ProviderAuth, VideoRequest } from "@/providers/types";
 
 export type PublicGenerationJob = {
@@ -81,6 +78,7 @@ async function startJob(id: string, input: unknown, run: () => Promise<void>, ex
 }
 
 export type ImageJobInput = {
+  channelId?: string;
   protocol: string;
   auth: ProviderAuth;
   model: string;
@@ -99,6 +97,7 @@ async function generateImageOnce(protocol: string, input: ImageJobInput) {
   const provider = findImageProvider(protocol);
   if (!provider) throw new Error(`不支持的生图协议：${protocol}`);
   const request = {
+    channelId: input.channelId,
     model: input.model,
     prompt: input.prompt,
     resolution: input.resolution,
@@ -123,21 +122,9 @@ async function generateImageOnce(protocol: string, input: ImageJobInput) {
   return { images, taskIds };
 }
 
-/** 主协议报「协议不对」时，按同族备选依次改试；别的错误直接抛出。返回真正用上的协议。 */
+/** 每张图只向选定协议提交一次，避免上游已接单后跨接口重复计费。 */
 export async function executeImageGeneration(input: ImageJobInput) {
-  const attempts = isMjImagine(input.model) || fixedSeedreamTier(input.model)
-    ? [input.protocol] : protocolAttempts(input.protocol);
-  for (let index = 0; index < attempts.length; index += 1) {
-    const protocol = attempts[index];
-    try {
-      const result = await generateImageOnce(protocol, input);
-      return { ...result, protocol };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (index === attempts.length - 1 || !isProtocolMismatch(message)) throw error;
-    }
-  }
-  throw new Error("生图请求失败");
+  return { ...await generateImageOnce(input.protocol, input), protocol: input.protocol };
 }
 
 async function pollImageTasks(input: ImageJobInput, taskIds: string[], images: string[]) {
@@ -188,7 +175,7 @@ export function acceptImageJob(id: string, input: ImageJobInput) {
       ...started.images,
     ]);
     patchJob(id, { status: "completed", images });
-  }, (message) => explainProtocolError(message, input.protocol, input.model));
+  }, (message) => explainProtocolError(message, input.protocol, input.model, input.channelId));
 }
 
 export function acceptVideoJob(id: string, input: { protocol: string; auth: ProviderAuth; request: VideoRequest }) {
@@ -241,17 +228,18 @@ export async function synthesizeSpeech(input: { auth: ProviderAuth; model: strin
     body: JSON.stringify({
       model: input.model,
       input: input.text,
-      voice: input.voice,
+      voice: input.voice || undefined,
       response_format: "mp3",
     }),
   });
-  if (!response.ok) {
+  const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!response.ok || (type && !type.startsWith("audio/") && type !== "application/octet-stream")) {
     const data = await response.json().catch(() => null);
-    throw new Error(errorMessage(data, response.status));
+    throw new Error(data || !response.ok ? errorMessage(data, response.status) : "渠道返回的内容不是音频");
   }
   const bytes = Buffer.from(await response.arrayBuffer());
   if (!bytes.byteLength) throw new Error("渠道没有返回音频");
-  const mime = (response.headers.get("content-type") || "audio/mpeg").split(";")[0] || "audio/mpeg";
+  const mime = type?.startsWith("audio/") ? type : "audio/mpeg";
   return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
@@ -266,7 +254,8 @@ async function synthesizeQueuedSpeech(
     voice: input.voice,
   });
   onTaskId?.(created.taskId);
-  await sleep(2000);
+  const interval = provider.id === "token75-audio" ? 3000 : 2000;
+  await sleep(interval);
   let error = "";
   let misses = 0;
   for (let attempt = 0; attempt < 90; attempt += 1) {
@@ -281,19 +270,16 @@ async function synthesizeQueuedSpeech(
       error = caught instanceof Error ? caught.message : "查询语音结果失败";
       if (misses >= MAX_QUERY_MISSES) throw new Error(error);
     }
-    await sleep(2000);
+    await sleep(interval);
   }
   throw new Error(error || "语音生成超时");
 }
 
-const QUEUED_AUDIO_PROVIDERS: Record<string, AudioProvider> = {
-  "media-audio": mediaAudio,
-  "fal-audio": falAudio,
-  "replicate-audio": replicateAudio,
-};
-
 export async function executeAudioGeneration(input: AudioJobInput, onTaskId?: (taskId: string) => void) {
-  const queued = QUEUED_AUDIO_PROVIDERS[input.protocol];
+  if (input.protocol === "openrouter-speech") return synthesizeSpeech(input);
+  if (input.protocol === "dashscope-speech") return dashscopeSpeech(input);
+  if (input.protocol === "gemini-speech") return geminiSpeech(input);
+  const queued = findQueuedAudioProvider(input.protocol);
   if (queued) return synthesizeQueuedSpeech(queued, input, onTaskId);
   if (input.protocol && input.protocol !== "openai-speech") {
     throw new Error(`不支持的语音协议：${input.protocol}`);

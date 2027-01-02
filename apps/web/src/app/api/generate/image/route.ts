@@ -8,6 +8,7 @@ import { explainProtocolError } from "@/lib/model-error";
 import { badRequest, providerFailure, readAuth } from "@/providers/route-utils";
 
 type Body = {
+  channelId?: string;
   protocol?: string;
   baseUrl?: string;
   apiKey?: string;
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
   if (!model) return badRequest("缺少模型");
 
   const input = {
+    channelId: body.channelId,
     protocol: body.protocol,
     auth,
     model,
@@ -77,7 +79,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, images: started.images, taskIds: started.taskIds });
   } catch (error) {
     const raw = error instanceof Error ? error.message : "生图请求失败";
-    const explained = explainProtocolError(raw, input.protocol, input.model);
+    const explained = explainProtocolError(raw, input.protocol, input.model, input.channelId);
     return providerFailure(
       error instanceof ProviderError ? new ProviderError(explained, error.status) : new Error(explained),
       "生图请求失败",

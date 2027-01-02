@@ -1,3 +1,4 @@
+import { capabilityFromModelMeta } from "./model-capability";
 import { cleanLimits } from "./video-limits";
 import { requireCredentials, normalizeCatalog, type CatalogModel } from "./model-catalog";
 
@@ -68,14 +69,20 @@ function cleanName(value: unknown) {
 export { splitOpenAIBase } from "./upstream";
 
 /** /models 返回里可用来定用途的字段，取值不确定时留空，交给名字猜测。 */
-export type FetchedChannelModel = { id: string; type?: string; name?: string; videoCatalog?: import("./video-limits").VideoLimits };
+export type FetchedChannelModel = { id: string; voices?: string[]; type?: string; name?: string; videoCatalog?: import("./video-limits").VideoLimits };
 
 function readModelType(item: unknown): string | undefined {
   if (!item || typeof item !== "object") return undefined;
   const record = item as Record<string, unknown>;
-  for (const key of ["type", "category", "model_type", "modelType", "modality"]) {
-    const value = record[key];
-    if (typeof value === "string" && value.trim()) return value.trim().toLowerCase();
+  const metadata = record.metadata as Record<string, unknown> | undefined;
+  const architecture = record.architecture as Record<string, unknown> | undefined;
+  for (const value of [record.type, record.category, record.model_type, record.modelType, metadata?.category, record.modality]) {
+    if (typeof value === "string" && capabilityFromModelMeta(value)) return value.trim().toLowerCase();
+  }
+  const outputs = record.output_modalities ?? architecture?.output_modalities;
+  if (Array.isArray(outputs)) {
+    const kinds = outputs.map(value => typeof value === "string" ? value : value?.type);
+    return ["video", "image", "audio", "text"].find(kind => kinds.includes(kind));
   }
   return undefined;
 }
@@ -92,18 +99,13 @@ export function parseOpenAIModels(data: unknown): FetchedChannelModel[] {
   const models: FetchedChannelModel[] = [];
   const seen = new Set<string>();
   for (const item of list) {
-    const id =
-      typeof item === "string"
-        ? item.trim()
-        : item && typeof item === "object"
-          ? typeof (item as { id?: unknown }).id === "string"
-            ? ((item as { id: string }).id).trim()
-            : ""
-          : "";
+    const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
+    const id = [item, row.id, row.model_id, row.model_name].find(
+      (value): value is string => typeof value === "string" && !!value.trim(),
+    )?.trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const type = readModelType(item);
-    const row = item && typeof item === "object" ? item as Record<string,unknown> : {};
     const title = [row.display_name, row.displayName, row.name, row.title].find((value): value is string => typeof value === "string" && !!value.trim());
     const duration = row.supported_durations ?? row.durations ?? (row.fixed_duration != null ? [row.fixed_duration] : undefined);
     const resolutions = row.supported_resolutions ?? row.resolutions ?? (row.fixed_resolution != null ? [row.fixed_resolution] : undefined);

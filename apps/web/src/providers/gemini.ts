@@ -125,3 +125,27 @@ export const geminiVideo: VideoProvider<"gemini-video"> = {
 export async function testGemini(auth: ProviderAuth) {
   await call(auth, "/models?pageSize=1");
 }
+
+export async function geminiSpeech({ auth, model, text, voice }: {
+  auth: ProviderAuth; model: string; text: string; voice: string;
+}) {
+  const data = await call(auth, "/interactions", {
+    model: model.replace(/^models\//, ""),
+    input: [{ type: "user_input", content: [{ type: "text", text }] }],
+    response_format: { type: "audio" },
+    generation_config: { speech_config: [{ voice: voice || "Kore" }] },
+  });
+  if (data.error || data.status === "failed") throw new ProviderError(errorMessage(data, 502));
+  for (const step of asList(data.steps).slice().reverse()) {
+    const row = asRecord(step);
+    if (row?.type !== "model_output") continue;
+    for (const part of asList(row.content)) {
+      const audio = asRecord(part);
+      if (audio?.type !== "audio" || !textOf(audio.data)) continue;
+      const mime = textOf(audio.mime_type) || "audio/wav";
+      if (!mime.startsWith("audio/")) continue;
+      return `data:${mime};base64,${textOf(audio.data)}`;
+    }
+  }
+  throw new ProviderError("Gemini 没有返回语音，请检查模型是否支持 Interactions 语音输出");
+}

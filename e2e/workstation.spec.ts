@@ -78,6 +78,17 @@ for (const title of ["咖啡广告", "品牌视觉", "旅行旁白"]) {
   });
 }
 
+test("image panel previews its connected text reference", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /咖啡广告/ }).click();
+  await page.locator(".react-flow__node-imageNode").first().click();
+  const reference = page.getByRole("button", { name: /定位前置节点.*清晨豆香/ });
+  await expect(reference).toBeVisible();
+  expect(await reference.evaluate((el) => [el.offsetWidth, el.offsetHeight])).toEqual([48, 48]);
+  await reference.hover();
+  await expect(page.getByRole("tooltip")).toContainText("逆光穿过木窗");
+});
+
 async function uploadLogo(page: Page) {
   await library(page);
   await create(page);

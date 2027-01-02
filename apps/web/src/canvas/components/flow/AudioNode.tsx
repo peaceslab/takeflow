@@ -941,8 +941,7 @@ export const AudioNode = memo(function AudioNode({
           predecessorInfo={
             hasInputs
               ? {
-                  total: allInputs.length,
-                  completed: completedInputs.length,
+                  inputs: allInputs,
                   hasUnfinished: hasUnfinishedInputs,
                 }
               : undefined

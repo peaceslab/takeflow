@@ -1,3 +1,4 @@
+import { asList, asRecord, textOf } from "@/providers/media-utils";
 import { isRouterVideoBase } from "@/providers/openrouter-video";
 import { NextResponse } from "next/server";
 import { parseOpenAIModels, splitOpenAIBase } from "@/lib/custom-channels";
@@ -38,7 +39,6 @@ export async function POST(request: Request) {
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      // 有些渠道不提供 OpenAI 兼容的 /models，但服务本身是通的。这不算连接失败，让用户手动添加模型 ID。
       if (
         response.status === 404 ||
         response.status === 405 ||
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
         return NextResponse.json({
           ok: true,
           models: [],
-          note: "渠道没有 /models 接口，连接是通的，请手动添加模型 ID",
+          note: "渠道没有提供模型目录，无法验证密钥。请核对地址或手动添加模型 ID。",
         });
       }
       return NextResponse.json(
@@ -55,17 +55,36 @@ export async function POST(request: Request) {
         { status: response.status },
       );
     }
+    const failedCode = data?.code != null && !["0", "200", "success"].includes(String(data.code).toLowerCase());
+    if (data?.error || failedCode || data?.success === false || ![data, data?.data, data?.models].some(Array.isArray)) {
+      return NextResponse.json({ ok: false, error: data?.error || data?.message || data?.msg
+        ? errorMessage(data, 502) : "渠道没有返回有效模型目录，请核对 Base URL" }, { status: 502 });
+    }
     const models = parseOpenAIModels(data);
     if (isRouterVideoBase(v1)) {
-      const videos = await fetch(v1 + "/videos/models", {
-        signal: AbortSignal.timeout(8000),
-        redirect: "error",
-        cache: "no-store",
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null);
+      const catalog = (kind: string) => fetch(v1 + "/" + kind + "/models", {
+        signal: AbortSignal.timeout(8000), redirect: "error", cache: "no-store",
+      }).then(r => r.ok ? r.json() : null).catch(() => null);
+      const [images, videos, speech] = await Promise.all([
+        catalog("images"), catalog("videos"), catalog("audio/speech"),
+      ]);
+      const byId = new Map(models.map(model => [model.id, model]));
+      const missing = [];
+      if (Array.isArray(speech?.data)) {
+        for (const row of speech.data) {
+          const [model] = parseOpenAIModels([row]);
+          if (!model) continue;
+          const voices = asList(row?.output_modalities).flatMap(modality => {
+            const params = asRecord(asRecord(modality)?.supported_parameters);
+            return asList(asRecord(params?.voice)?.values).map(textOf).filter(Boolean);
+          });
+          byId.set(model.id, { ...model, type: "audio", voices: [...new Set(voices)] });
+        }
+      } else missing.push("语音");
+      if (Array.isArray(images?.data)) {
+        for (const model of parseOpenAIModels(images)) byId.set(model.id, { ...model, type: "image" });
+      } else missing.push("图片");
       if (Array.isArray(videos?.data)) {
-        const byId = new Map(models.map((model) => [model.id, model]));
         for (const row of videos.data) {
           if (
             !row?.id ||
@@ -93,12 +112,10 @@ export async function POST(request: Request) {
           ]);
           if (model) byId.set(model.id, model);
         }
-        return NextResponse.json({ ok: true, models: [...byId.values()] });
-      }
+      } else missing.push("视频");
       return NextResponse.json({
-        ok: true,
-        models,
-        note: "OpenRouter 视频目录暂时不可用，请重新同步",
+        ok: true, models: [...byId.values()],
+        note: missing.length ? `OpenRouter ${missing.join("、")}目录暂时不可用，请重新同步` : undefined,
       });
     }
     return NextResponse.json({ ok: true, models });

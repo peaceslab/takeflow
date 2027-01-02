@@ -1,6 +1,7 @@
+import { sizeFromRatio } from "@/lib/image-models";
 import { bearerHeaders, errorMessage, normalizeJobStatus } from "@/lib/upstream";
 import { asList, asRecord, textOf, trimBase } from "./media-utils";
-import { ProviderError, type ImageProvider, type ProviderAuth, type VideoProvider } from "./types";
+import { ProviderError, type ImageProvider, type ImageRequest, type ProviderAuth, type VideoProvider } from "./types";
 
 /** 兼容填成 OpenAI 兼容地址的情况，统一落到原生 /api/v1。 */
 export function dashscopeRoot(baseUrl: string) {
@@ -19,6 +20,9 @@ async function submit(auth: ProviderAuth, path: string, payload: Record<string, 
   });
   const data = await response.json().catch(() => null);
   const taskId = textOf(asRecord(asRecord(data)?.output)?.task_id);
+  if (data?.code || data?.error || normalizeJobStatus(data?.output?.task_status) === "failed") {
+    throw new ProviderError(errorMessage(data?.output?.message ? data.output : data, 502), response.ok ? 502 : response.status);
+  }
   if (!response.ok || !taskId) {
     throw new ProviderError(
       response.ok ? "渠道没有返回任务 ID" : errorMessage(data, response.status),
@@ -76,12 +80,58 @@ function imageUrls(output: Record<string, unknown>) {
   return urls.filter(Boolean);
 }
 
-/** 阿里云百炼通义万相生图：异步任务，结果在 output.results 或 output.choices。 */
+/** Qwen 多模态接口直接返回图片。参考图顺序对应提示词中的图号。 */
+async function qwenImage(auth: ProviderAuth, request: ImageRequest) {
+  const { model, prompt, references, ratio, resolution } = request;
+  const edit = /^qwen-image-edit/i.test(model);
+  const unified = /^qwen-image-[23]\./i.test(model);
+  if (edit && !references.length) throw new ProviderError("Qwen Image Edit 需要参考图", 400);
+  if (!edit && !unified && references.length) throw new ProviderError("该文生图模型不支持参考图，请选择 Qwen Image Edit 或 2.0 系列", 400);
+  if (unified && /^qwen-image-2\.0/i.test(model) && !["1K", "2K"].includes(resolution)) throw new ProviderError("Qwen Image 2.0 请使用 1K 或 2K", 400);
+  if ((edit || /^qwen-image-2\.0/i.test(model)) && references.length > 3) {
+    throw new ProviderError("该千问图片模型最多支持 3 张参考图", 400);
+  }
+  const content = [...references.map(image => ({ image })), { text: prompt }];
+  const response = await fetch(dashscopeRoot(auth.baseUrl) + "/services/aigc/multimodal-generation/generation", {
+    method: "POST",
+    headers: bearerHeaders(auth.apiKey, { "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      model,
+      input: { messages: [{ role: "user", content }] },
+      parameters: {
+        n: 1, watermark: false,
+        ...(unified ? { size: sizeFromRatio(resolution, ratio).replace("x", "*") } : {}),
+      },
+    }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.error || data?.code) {
+    throw new ProviderError(errorMessage(data, response.status), response.ok ? 502 : response.status);
+  }
+  const images = imageUrls(asRecord(data?.output) || {});
+  if (!images.length) throw new ProviderError("百炼未返回图片，请检查模型和内容审核结果");
+  return { images };
+}
+
+/** 通义万相使用异步任务，千问部分型号使用同步多模态接口。 */
 export const dashscopeImage: ImageProvider<"dashscope-image"> = {
   id: "dashscope-image",
   capability: "image",
 
   async generate(auth, request) {
+    if (/^qwen-image-(?:edit|max|[23]\.)/i.test(request.model)) return qwenImage(auth, request);
+    if (/^wan2\.(2|5)-i2i-/i.test(request.model)) {
+      if (!request.references.length) throw new ProviderError("该万相图生图模型需要参考图", 400);
+      const taskId = await submit(auth, "/services/aigc/image2image/image-synthesis", {
+        model: request.model,
+        input: { prompt: request.prompt, images: request.references },
+        parameters: { n: 1, size: imageSize(request.model, request.ratio), watermark: false },
+      });
+      return { images: [], taskId };
+    }
+    if (!usesMessageProtocol(request.model) && request.references.length) {
+      throw new ProviderError("当前百炼文生图接口无法传入参考图，请选择支持编辑的模型", 400);
+    }
     const size = imageSize(request.model, request.ratio);
     const taskId = usesMessageProtocol(request.model)
       ? await submit(auth, "/services/aigc/image-generation/generation", {
@@ -239,3 +289,21 @@ export const dashscopeVideo: VideoProvider<"dashscope-video"> = {
     return { status: result.status };
   },
 };
+
+/** Qwen TTS 使用同步多模态接口，音频地址在 output.audio.url。 */
+export async function dashscopeSpeech({ auth, model, text, voice }: {
+  auth: ProviderAuth; model: string; text: string; voice: string;
+}) {
+  const response = await fetch(dashscopeRoot(auth.baseUrl) + "/services/aigc/multimodal-generation/generation", {
+    method: "POST",
+    headers: bearerHeaders(auth.apiKey, { "Content-Type": "application/json" }),
+    body: JSON.stringify({ model, input: { text, voice: voice || "Cherry", language_type: "Auto" } }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.error || data?.code) {
+    throw new ProviderError(errorMessage(data, response.status), response.ok ? 502 : response.status);
+  }
+  const url = textOf(data?.output?.audio?.url);
+  if (!/^https?:\/\//i.test(url)) throw new ProviderError("百炼未返回有效的语音地址");
+  return url;
+}

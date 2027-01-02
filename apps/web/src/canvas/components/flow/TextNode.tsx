@@ -502,8 +502,7 @@ export const TextNode = memo(function TextNode({
           predecessorInfo={
             hasInputs
               ? {
-                  total: allInputs.length,
-                  completed: completedInputs.length,
+                  inputs: allInputs,
                   hasUnfinished: hasUnfinishedInputs,
                 }
               : undefined

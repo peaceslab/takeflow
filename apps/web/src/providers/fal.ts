@@ -56,6 +56,13 @@ function decodeRef(taskId: string): FalRef {
 
 function falError(record: Record<string, unknown> | null) {
   const detail = record?.detail ?? record?.error ?? record?.message;
+  if (Array.isArray(detail)) {
+    const messages = detail.map(item => {
+      const row = asRecord(item);
+      return [asList(row?.loc).join("."), textOf(row?.msg)].filter(Boolean).join(" ");
+    }).filter(Boolean);
+    if (messages.length) return messages.join("，");
+  }
   if (typeof detail === "string" && detail.trim()) return detail.trim();
   return textOf(asRecord(detail)?.message) || "fal 生成失败";
 }
@@ -70,16 +77,19 @@ async function submit(auth: ProviderAuth, model: string, input: Record<string, u
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new ProviderError(errorMessage(data, response.status), response.status);
+    throw new ProviderError(Array.isArray(data?.detail) ? falError(data) : errorMessage(data, response.status), response.status);
   }
   const record = asRecord(data);
+  if (record?.error) throw new ProviderError(falError(record));
   const status = textOf(record?.status_url);
   const result = textOf(record?.response_url);
   if (!status || !result) {
     const requestId = textOf(record?.request_id);
-    const [owner, app] = model.split("/");
-    if (!requestId || !owner || !app) throw new ProviderError("fal 没有返回任务地址", 502);
-    const base = `${queueRoot(auth.baseUrl)}/${owner}/${app}/requests/${requestId}`;
+    const parts = model.split("/");
+    const depth = ["workflows", "comfy"].includes(parts[0]) ? 3 : 2;
+    const app = parts.slice(0, depth);
+    if (!requestId || app.length < depth || app.some(part => !part)) throw new ProviderError("fal 没有返回任务地址", 502);
+    const base = `${queueRoot(auth.baseUrl)}/${app.join("/")}/requests/${encodeURIComponent(requestId)}`;
     return encodeRef({ status: `${base}/status`, response: base });
   }
   return encodeRef({ status, response: result });
@@ -93,6 +103,7 @@ async function readStatus(auth: ProviderAuth, ref: FalRef) {
   if (!response.ok) throw new ProviderError(errorMessage(data, response.status), response.status);
   const record = asRecord(data) || {};
   const raw = textOf(record.status).toUpperCase();
+  if (record.error || raw === "CANCELED") return { status: "failed" as const, record };
   const status: TaskStatus =
     raw === "COMPLETED"
       ? "completed"
@@ -164,6 +175,15 @@ async function buildInput(_auth: ProviderAuth, model: string, intent: MediaInten
  return fallbackInput(intent);
 }
 
+/** Only expand family IDs with documented task endpoints. Preserve explicit paths and custom owners. */
+function imageEndpoint(model: string, editing: boolean) {
+  if (model === "fal-ai/bytedance/seedream/v4" || model === "fal-ai/bytedance/seedream/v4.5") {
+    return model + (editing ? "/edit" : "/text-to-image");
+  }
+  if (editing && model === "fal-ai/nano-banana") return model + "/edit";
+  return model;
+}
+
 export const falImage: ImageProvider<"fal-image"> = {
   id: "fal-image",
   capability: "image",
@@ -176,8 +196,9 @@ export const falImage: ImageProvider<"fal-image"> = {
       resolution: request.resolution,
       mode: request.references.length ? "image-to-image" : "text-to-image",
     };
-    const input = await buildInput(auth, request.model, intent);
-    return { images: [], taskId: await submit(auth, request.model, input) };
+    const endpoint = imageEndpoint(request.model, request.references.length > 0);
+    const input = await buildInput(auth, endpoint, intent);
+    return { images: [], taskId: await submit(auth, endpoint, input) };
   },
 
   async query(auth, taskId) {
@@ -186,6 +207,7 @@ export const falImage: ImageProvider<"fal-image"> = {
     if (state.status === "failed") return { status: "failed", error: falError(state.record) };
     if (state.status !== "completed") return { status: state.status };
     const record = await readResult(auth, ref);
+    if (record.error || Array.isArray(record.detail)) return { status: "failed", error: falError(record) };
     const images = imagesOf(record);
     if (!images.length) return { status: "failed", error: falError(record) || "fal 没有返回图片" };
     return { status: "completed", images };
@@ -216,6 +238,7 @@ export const falVideo: VideoProvider<"fal-video"> = {
     if (state.status === "failed") return { status: "failed", error: falError(state.record) };
     if (state.status !== "completed") return { status: state.status };
     const record = await readResult(auth, ref);
+    if (record.error || Array.isArray(record.detail)) return { status: "failed", error: falError(record) };
     const video = videoOf(record);
     if (!video) return { status: "failed", error: falError(record) || "fal 没有返回视频" };
     return { status: "completed", videos: [video] };
@@ -232,6 +255,7 @@ export const falAudio: AudioProvider<"fal-audio"> = {
       references: [],
       ratio: "1:1",
       resolution: "1K",
+      speech: true,
       voice: request.voice,
     };
     const input = await buildInput(auth, request.model, intent);
@@ -244,6 +268,7 @@ export const falAudio: AudioProvider<"fal-audio"> = {
     if (state.status === "failed") return { status: "failed", error: falError(state.record) };
     if (state.status !== "completed") return { status: state.status };
     const record = await readResult(auth, ref);
+    if (record.error || Array.isArray(record.detail)) return { status: "failed", error: falError(record) };
     const audio = audioOf(record);
     if (!audio) return { status: "failed", error: falError(record) || "fal 没有返回音频" };
     return { status: "completed", audio };

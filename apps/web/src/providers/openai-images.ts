@@ -1,8 +1,5 @@
 import {
   isMjImagine, fixedSeedreamTier,
-  genericImageAttempts,
-  gptImageAttempts,
-  isGeminiImageModel,
   isGptImageModel,
   sizeFromParams,
 } from "@/lib/image-models";
@@ -15,12 +12,8 @@ import {
   splitOpenAIBase,
 } from "@/lib/upstream";
 import { asList, asRecord, readMedia, readMediaBlob, textOf } from "./media-utils";
-import { generateCatalogImage,mjProxy } from "./imagine";
+import { generateCatalogImage, isToken75GptImage, mjProxy } from "./imagine";
 import { ProviderError, type ImageProvider, type ImageRequest } from "./types";
-
-function looksLikePanic(data: unknown) {
-  return /panic/i.test(JSON.stringify(data ?? ""));
-}
 
 function referenceFields(references: string[]) {
   return {
@@ -98,7 +91,6 @@ async function postImageEdits(v1: string, apiKey: string, request: ImageRequest,
   form.set("n", "1");
   form.set("size", size);
   form.set("quality", request.quality);
-  form.set("aspect_ratio", request.ratio);
   const blobs = await Promise.all(request.references.map(readMediaBlob));
   const field = blobs.length > 1 ? "image[]" : "image";
   blobs.forEach((blob, index) => {
@@ -111,22 +103,7 @@ async function postImageEdits(v1: string, apiKey: string, request: ImageRequest,
   });
 }
 
-function isPublicHttpUrl(url: string) {
-  return /^https?:\/\//i.test(url) && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(url);
-}
-
-/** 中转拒收内联图时，把本地参考图转成 data URL 再试一次，不把文件发到第三方临时盘。 */
-async function inlineReference(source: string) {
-  if (source.startsWith("data:") || isPublicHttpUrl(source)) return source;
-  const { mimeType, base64 } = await readMedia(source);
-  return `data:${mimeType};base64,${base64}`;
-}
-
-function rejectsInlineReference(message: string) {
-  return /base64/i.test(message);
-}
-
-/** Token75 这类中转的 /images/generations 会直接 404，GPT 生图要从对话接口取回图片。 */
+/** 部分兼容渠道通过对话接口返回图片。 */
 async function postImageChat(v1: string, apiKey: string, request: ImageRequest, prompt: string, size: string) {
   const content = request.references.length
     ? [
@@ -147,6 +124,32 @@ async function postImageChat(v1: string, apiKey: string, request: ImageRequest, 
   });
 }
 
+// A chat completion ID is a receipt, not a pollable image task.
+export const chatImage: ImageProvider<"chat-image"> = {
+  id: "chat-image",
+  capability: "image",
+  async generate(auth, request) {
+    const { origin, v1 } = splitOpenAIBase(auth.baseUrl);
+    const size = sizeFromParams({ ...request, channel: "", count: 1 });
+    const prompt = request.ratio === "1:1" ? request.prompt : `${request.prompt}\n\n画面按 ${request.ratio} 构图。`;
+    const response = await postImageChat(v1, auth.apiKey, request, prompt, size);
+    const data = asRecord(await response.json().catch(() => null));
+    const id = response.headers.get("x-oneapi-request-id") || response.headers.get("x-request-id");
+    if (response.ok && !data?.error && extractJobStatus(data) !== "failed") {
+      const images = extractImages(data, origin);
+      if (images.length) return { images };
+    }
+    const detail = textOf(asRecord(data?.error)?.detail);
+    const reason = response.ok && !data?.error && extractJobStatus(data) !== "failed"
+      ? "对话接口未返回图片"
+      : explainImageError(detail || errorMessage(data, response.status));
+    throw new ProviderError(
+      `${request.model} 对话生图失败（HTTP ${response.status}）${reason}${id ? " · 请求 ID " + id : ""}`,
+      response.ok ? 502 : response.status,
+    );
+  },
+};
+
 function explainImageError(message: string) {
   const channel = message.match(/No available channel for model (.+?) under group (.+?) \(distributor\)/i);
   if (channel) return `当前密钥分组 ${channel[2]} 没有模型 ${channel[1]} 的可用渠道`;
@@ -155,49 +158,59 @@ function explainImageError(message: string) {
   return message;
 }
 
-/** 部分中转把 Gemini 生图包在 chat/completions 里，字段名不统一，全部带上。 */
-async function postGeminiChat(v1: string, apiKey: string, request: ImageRequest, size: string) {
-  const imageSize = request.resolution;
-  const aspectRatio = request.ratio;
-  const imageConfig = { imageSize, aspectRatio };
-  const image_config = { image_size: imageSize, aspect_ratio: aspectRatio };
-  const content = request.references.length
-    ? [
-        { type: "text", text: request.prompt },
-        ...request.references.map((url) => ({ type: "image_url", image_url: { url } })),
-      ]
-    : request.prompt;
-  return fetch(`${v1}/chat/completions`, {
-    method: "POST",
-    headers: bearerHeaders(apiKey, { "Content-Type": "application/json" }),
-    body: JSON.stringify({
-      model: request.model,
-      messages: [{ role: "user", content }],
-      stream: false,
-      modalities: ["text", "image"],
-      size,
-      image_size: imageSize,
-      aspect_ratio: aspectRatio,
-      imageConfig,
-      image_config,
-      generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig, image_config, image_size: imageSize },
-      extra_body: {
-        generationConfig: { responseModalities: ["TEXT", "IMAGE"], imageConfig, image_config },
-        google: { imageConfig, image_config },
-        image_size: imageSize,
-        imageConfig,
-        image_config,
-      },
-    }),
-  });
-}
+export const geminiRelayImage: ImageProvider<"gemini-relay-image"> = {
+  id: "gemini-relay-image",
+  capability: "image",
+  async generate(auth, request) {
+    const { origin } = splitOpenAIBase(auth.baseUrl);
+    const response = await postGeminiNative(origin, auth.apiKey, request);
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.error || extractJobStatus(data) === "failed") {
+      throw new ProviderError(errorMessage(data, response.status), response.ok ? 502 : response.status);
+    }
+    const images = extractImages(data, origin);
+    if (!images.length) throw new ProviderError(geminiFailure(data, response.status) || "Gemini 中转没有返回图片");
+    return { images };
+  },
+};
 
-type Attempt = { body: Record<string, unknown>; asyncMode: boolean };
+export const routerImage: ImageProvider<"openrouter-image"> = {
+  id: "openrouter-image",
+  capability: "image",
+  async generate(auth, request) {
+    const { origin, v1 } = splitOpenAIBase(auth.baseUrl);
+    const response = await fetch(`${v1}/images`, {
+      method: "POST",
+      headers: bearerHeaders(auth.apiKey, { "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        model: request.model, prompt: request.prompt, aspect_ratio: request.ratio,
+        resolution: request.resolution, quality: request.quality, n: 1,
+        ...(request.references.length ? {
+          input_references: request.references.map(url => ({ type: "image_url", image_url: { url } })),
+        } : {}),
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.error || extractJobStatus(data) === "failed") {
+      throw new ProviderError(errorMessage(data, response.status), response.ok ? 502 : response.status);
+    }
+    const images = extractImages(data, origin);
+    if (!images.length) throw new ProviderError("OpenRouter 没有返回图片");
+    return { images };
+  },
+};
 
-function generationAttempts(request: ImageRequest, prompt: string, size: string): Attempt[] {
-  const base = { model: request.model, prompt, n: 1, size, ratio: request.ratio, resolution: request.resolution };
-  if (isGptImageModel(request.model)) return gptImageAttempts({ ...base, quality: request.quality });
-  return genericImageAttempts(base);
+function imageTaskId(data: unknown) {
+  const row = asRecord(data);
+  const nested = asRecord(row?.data) || asRecord(row?.task);
+  for (const item of [nested, row]) {
+    if (!item) continue;
+    const { task_id, taskId, job_id, jobId } = item;
+    const id = extractTaskId({ task_id, taskId, job_id, jobId });
+    if (id) return id;
+  }
+  const state = extractJobStatus(data);
+  if (state === "queued" || state === "processing") return extractTaskId({ id: nested?.id ?? row?.id });
 }
 
 export const openaiImages: ImageProvider<"openai-images"> = {
@@ -205,92 +218,35 @@ export const openaiImages: ImageProvider<"openai-images"> = {
   capability: "image",
 
   async generate(auth, request) {
-    if (isMjImagine(request.model) || fixedSeedreamTier(request.model)) return generateCatalogImage(auth, request);
+    if (isMjImagine(request.model) || fixedSeedreamTier(request.model) || isToken75GptImage(auth, request)) {
+      return generateCatalogImage(auth, request);
+    }
     const { origin, v1 } = splitOpenAIBase(auth.baseUrl);
-    const size = sizeFromParams({ ...request, channel: "", count: 1 });
-    const prompt =
-      request.ratio === "1:1"
-        ? request.prompt
-        : `${request.prompt}\n\n画面按 ${request.ratio} 构图，主体放在安全区内，不要生成正方形。`;
-    const refs = referenceFields(request.references);
-
-    let response: Response | null = null;
-    let data: unknown = null;
-    let images: string[] = [];
-    let taskId: string | undefined;
-    const send = async (payload: Record<string, unknown>, asyncMode: boolean) => {
-      response = await postGenerations(v1, auth.apiKey, payload, asyncMode);
-      data = await response.json().catch(() => null);
-      images = extractImages(data, origin);
-      taskId = extractTaskId(data);
-    };
-
-    if (isGeminiImageModel(request.model)) {
-      const failures: string[] = [];
-      response = await postGeminiNative(origin, auth.apiKey, request);
-      data = await response.json().catch(() => null);
-      images = extractImages(data, origin);
-      if (!response.ok || !images.length) {
-        const nativeError = geminiFailure(data, response.status);
-        if (nativeError) failures.push(nativeError);
-        response = await postGeminiChat(v1, auth.apiKey, request, size);
-        data = await response.json().catch(() => null);
-        images = extractImages(data, origin);
-        taskId = extractTaskId(data);
-        if (!response.ok || (!images.length && !taskId)) {
-          const chatError = geminiFailure(data, response.status);
-          if (chatError) failures.push(chatError);
-        }
-      }
-      if (!images.length && !taskId) {
-        throw new ProviderError(explainImageError(failures.find(Boolean) || "渠道没有返回图片"), response?.status || 502);
-      }
+    const gpt = isGptImageModel(request.model);
+    const [w, h] = request.ratio.split(":").map(Number);
+    const size = /^gpt-image-1(?:[.-]|$)/i.test(request.model)
+      ? (w === h ? "1024x1024" : w > h ? "1536x1024" : "1024x1536")
+      : sizeFromParams({ ...request, channel: "", count: 1 });
+    let response: Response;
+    if (gpt && request.references.length) {
+      response = await postImageEdits(v1, auth.apiKey, request, request.prompt, size);
     } else {
-      if (isGptImageModel(request.model) && request.references.length) {
-        response = await postImageEdits(v1, auth.apiKey, request, prompt, size);
-        data = await response.json().catch(() => null);
-        images = extractImages(data, origin);
-        taskId = extractTaskId(data);
-      }
-      if (!images.length && !taskId) {
-        for (const attempt of generationAttempts(request, prompt, size)) {
-          await send({ ...attempt.body, ...refs }, attempt.asyncMode);
-          const res = response as Response | null;
-          if (res?.ok && (images.length || taskId) && !looksLikePanic(data)) break;
-          if (!res?.ok && !looksLikePanic(data)) break;
-        }
-      }
-      if (!images.length && !taskId) {
-        response = await postImageChat(v1, auth.apiKey, request, prompt, size);
-        data = await response.json().catch(() => null);
-        images = extractImages(data, origin);
-        taskId = extractTaskId(data);
-        if (
-          request.references.length &&
-          !images.length &&
-          !taskId &&
-          rejectsInlineReference(errorMessage(data, response.status))
-        ) {
-          const published = await Promise.all(request.references.map(inlineReference));
-          response = await postImageChat(v1, auth.apiKey, { ...request, references: published }, prompt, size);
-          data = await response.json().catch(() => null);
-          images = extractImages(data, origin);
-          taskId = extractTaskId(data);
-        }
-      }
+      const base = { model: request.model, prompt: request.prompt, n: 1, size };
+      const payload = gpt ? { ...base, quality: request.quality } : {
+        ...base, aspect_ratio: request.ratio, resolution: request.resolution, ...referenceFields(request.references),
+      };
+      response = await postGenerations(v1, auth.apiKey, payload, !gpt);
     }
-
-    const res = response as Response | null;
-    if (!res || (!res.ok && !images.length && !taskId)) {
-      throw new ProviderError(explainImageError(errorMessage(data, res?.status || 502)), res?.status || 502);
+    const data = await response.json().catch(() => null);
+    const state = extractJobStatus(data);
+    if (!response.ok || data?.success === false || data?.error || data?.data?.error || state === "failed") {
+      throw new ProviderError(explainImageError(errorMessage(data?.data?.error ? data.data : data, response.status)), response.ok ? 502 : response.status);
     }
-    if (!images.length && !taskId) {
-      const message = errorMessage(data, res.status);
-      throw new ProviderError(
-        message !== `渠道返回 ${res.status}` ? message : "渠道没有返回图片或任务 ID，这个模型可能未开通生图",
-      );
-    }
-    return { images, taskId: images.length ? undefined : taskId };
+    const images = extractImages(data, origin);
+    if (images.length) return { images };
+    const taskId = imageTaskId(data);
+    if (taskId && state !== "completed") return { images, taskId };
+    throw new ProviderError("渠道没有返回图片或可查询的任务 ID");
   },
 
   async query(auth, taskId) {
@@ -304,7 +260,8 @@ export const openaiImages: ImageProvider<"openai-images"> = {
     if (!response.ok) throw new ProviderError(errorMessage(data, response.status), response.status);
     const images = extractImages(data, origin);
     const status = extractJobStatus(data) || (images.length ? "completed" : "processing");
-    if (status === "failed") return { status, error: errorMessage(data, 200) };
+    if (status === "failed" || data?.error) return { status: "failed", error: errorMessage(data, 200) };
+    if (status === "completed" && !images.length) return { status: "failed", error: "任务已完成，但没有返回图片" };
     return { status: images.length ? "completed" : status, images };
   },
 };

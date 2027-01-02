@@ -38,7 +38,7 @@ export const openaiVideo: VideoProvider<"openai-video"> = {
     const form = new FormData();
     form.set("model", request.model);
     form.set("prompt", request.prompt);
-    form.set("seconds", String(request.duration));
+    if (!request.omitDuration && request.duration) form.set("seconds", String(request.duration));
     form.set("size", videoSize(request.model, request.resolution, request.ratio));
     if (request.mode !== "text-to-video" && request.images[0]) {
       form.set("input_reference", await readMediaBlob(request.images[0]), "reference");
@@ -50,7 +50,11 @@ export const openaiVideo: VideoProvider<"openai-video"> = {
       body: form,
     });
     const data = await response.json().catch(() => null);
-    const taskId = textOf(asRecord(data)?.id) || textOf(asRecord(data)?.task_id);
+    const record = asRecord(data?.data) ?? asRecord(data);
+    if (data?.error || record?.error || normalizeJobStatus(record?.status) === "failed") {
+      throw new ProviderError(errorMessage(data?.error ? data : record, response.status), response.ok ? 502 : response.status);
+    }
+    const taskId = textOf(record?.task_id) || textOf(record?.id);
     if (!response.ok || !taskId) {
       throw new ProviderError(
         response.ok ? "渠道没有返回任务 ID" : errorMessage(data, response.status),
@@ -70,8 +74,8 @@ export const openaiVideo: VideoProvider<"openai-video"> = {
 
     const status = normalizeJobStatus(record.status) || "queued";
     const progress = typeof record.progress === "number" ? `${record.progress}%` : undefined;
-    if (status === "failed") {
-      return { status, error: textOf(asRecord(record.error)?.message) || textOf(record.error) || "视频生成失败" };
+    if (status === "failed" || data?.error || record.error) {
+      return { status: "failed", error: errorMessage(data?.error ? data : record, 502) };
     }
     if (status !== "completed") return { status, progress };
     const url = resultUrl(record) || (await downloadAsDataUrl(`${base}/content`, bearerHeaders(auth.apiKey)));

@@ -1,23 +1,27 @@
 import { arkImage, arkVideo } from "./ark";
 import { comfyuiImage, comfyuiVideo } from "./comfyui";
 import { dashscopeImage, dashscopeVideo, testDashscope } from "./dashscope";
-import { falImage, falVideo, testFal } from "./fal";
+import { falAudio, falImage, falVideo, testFal } from "./fal";
 import { geminiImage, geminiVideo, testGemini } from "./gemini";
 import { klingImage, klingVideo, testKling } from "./kling";
-import { mediaImage, mediaVideo } from "./media";
+import { mediaAudio, mediaImage, mediaVideo } from "./media";
 import { mjProxy } from "./imagine";
-import { openaiImages } from "./openai-images";
+import { chatImage, geminiRelayImage, openaiImages, routerImage } from "./openai-images";
 import { routerVideo } from "./openrouter-video";
 import { token75Video } from "./token75-video";
 import { openaiVideo } from "./openai-video";
-import { replicateImage, replicateVideo, testReplicate } from "./replicate";
-import type { ImageProtocolId, VideoProtocolId } from "./protocols";
-import type { ImageProvider, ProviderAuth, VideoProvider } from "./types";
+import { replicateAudio, replicateImage, replicateVideo, testReplicate } from "./replicate";
+import { token75Audio } from "./token75-audio";
+import type { AudioProtocolId, ImageProtocolId, VideoProtocolId } from "./protocols";
+import type { AudioProvider, ImageProvider, ProviderAuth, VideoProvider } from "./types";
 
 /** protocols.ts 里登记的每个协议都必须在这里有实现，缺一个会编译失败。 */
 const imageProviders: { [Id in ImageProtocolId]: ImageProvider<Id> } = {
   [mjProxy.id]: mjProxy,
   [openaiImages.id]: openaiImages,
+  [geminiRelayImage.id]: geminiRelayImage,
+  [routerImage.id]: routerImage,
+  [chatImage.id]: chatImage,
   [mediaImage.id]: mediaImage,
   [arkImage.id]: arkImage,
   [dashscopeImage.id]: dashscopeImage,
@@ -57,4 +61,16 @@ export function findImageProvider(id: unknown) {
 
 export function findVideoProvider(id: unknown) {
   return typeof id === "string" && Object.hasOwn(videoProviders, id) ? videoProviders[id as VideoProtocolId] : null;
+}
+
+type QueuedAudioId = Exclude<AudioProtocolId, "openrouter-speech" | "openai-speech" | "gemini-speech" | "dashscope-speech">;
+const queuedAudio: { [Id in QueuedAudioId]: AudioProvider<Id> } = {
+  [mediaAudio.id]: mediaAudio,
+  [falAudio.id]: falAudio,
+  [replicateAudio.id]: replicateAudio,
+  [token75Audio.id]: token75Audio,
+};
+
+export function findQueuedAudioProvider(id: string) {
+  return Object.hasOwn(queuedAudio, id) ? queuedAudio[id as QueuedAudioId] : null;
 }

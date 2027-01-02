@@ -29,7 +29,7 @@ function failure(
   requestId?: string | null,
 ) {
   const record = asRecord(data);
-  const nested = asRecord(record?.error);
+  const nested = asRecord(record?.error ?? asRecord(record?.data)?.error);
   const candidates = [
     nested?.message,
     nested?.detail,
@@ -115,7 +115,13 @@ export const mjProxy: ImageProvider<"mj-proxy"> = {
   },
 };
 
-// Token75 lists both families under /v1/images/generations. Never retry a paid create on another endpoint.
+export function isToken75GptImage(auth: ProviderAuth, request: Pick<ImageRequest, "model" | "channelId">) {
+  if (request.model !== "gpt-image-2") return false;
+  // Older clients only send the base URL.
+  return request.channelId === "token75" || /^https?:\/\/(?:www\.)?token75\.com(?:[/:]|$)/i.test(auth.baseUrl);
+}
+
+// Token75 advertises /v1/images/generations. Never retry a paid create on another endpoint.
 export async function generateCatalogImage(
   auth: ProviderAuth,
   request: ImageRequest,
@@ -128,6 +134,9 @@ export async function generateCatalogImage(
     : {
         model,
         prompt,
+        ...(model === "gpt-image-2" ? {
+          n: 1, quality: request.quality, aspect_ratio: request.ratio, resolution: request.resolution,
+        } : {}),
         size: sizeFromParams({ ...request, channel: "", count: 1 }),
         ...(references.length
           ? { image: references.length === 1 ? references[0] : references }
@@ -140,19 +149,26 @@ export async function generateCatalogImage(
   });
   const data = asRecord(await response.json().catch(() => null));
   const fail = () =>
-    failure(data, response.status, model, response.headers.get("x-request-id"));
-  if (!response.ok || data?.error || extractJobStatus(data) === "failed")
+    failure(
+      data,
+      response.status,
+      model,
+      response.headers.get("x-oneapi-request-id") || response.headers.get("x-request-id"),
+    );
+  const nested = asRecord(data?.data);
+  if (!response.ok || data?.error || nested?.error || data?.success === false || extractJobStatus(data) === "failed")
     throw fail();
   const images = extractImages(data, origin);
   if (images.length) return { images };
-  const nested = asRecord(data?.data);
+  const state = extractJobStatus(data);
+  if (state === "completed") throw fail();
   const taskId =
     (mj && mjTask(data)) ||
     textOf(data?.task_id) ||
     textOf(data?.taskId) ||
     textOf(nested?.task_id) ||
     textOf(nested?.taskId) ||
-    textOf(data?.id);
+    ((state === "queued" || state === "processing") && textOf(data?.id));
   if (!taskId) throw fail();
   return { images: [], taskId };
 }

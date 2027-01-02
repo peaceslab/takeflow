@@ -2503,8 +2503,7 @@ export const VideoNode = memo(function VideoNode({
           predecessorInfo={
             hasInputs
               ? {
-                  total: allInputs.length,
-                  completed: completedInputs.length,
+                  inputs: allInputs,
                   hasUnfinished: hasUnfinishedInputs,
                 }
               : undefined

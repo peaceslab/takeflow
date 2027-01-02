@@ -1,7 +1,7 @@
 export const MANJU_ORIGIN = "https://api.lingkeai.ai";
 
 export function splitManjuBase(baseUrl?: string) {
-  const trimmed = (baseUrl || MANJU_ORIGIN).replace(/\/$/, "");
+  const trimmed = (baseUrl || MANJU_ORIGIN).trim().replace(/\/+$/, "");
   const origin = trimmed.replace(/\/v1$/, "") || MANJU_ORIGIN;
   const v1 = trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
   return { origin, v1 };
@@ -36,12 +36,12 @@ export function manjuError(data: unknown, status: number) {
   if (!rec) return `渠道返回 ${status}`;
   const nested = asRecord(rec.error);
   const raw =
-    (typeof rec.msg === "string" && rec.msg) ||
-    (typeof rec.message === "string" && rec.message) ||
     (typeof rec.error === "string" && rec.error) ||
     (typeof nested?.message === "string" && nested.message) ||
+    (typeof rec.msg === "string" && rec.msg) ||
+    (typeof rec.message === "string" && rec.message) ||
     "";
-  return raw ? unwrapErrorText(raw) : `渠道返回 ${status}`;
+  return raw ? unwrapErrorText(raw) : `渠道返回 ${rec.code ?? status}`;
 }
 
 export function manjuPayload(data: unknown) {

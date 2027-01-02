@@ -1669,8 +1669,7 @@ export const ImageNode = memo(function ImageNode({
           predecessorInfo={
             hasInputs
               ? {
-                  total: allInputs.length,
-                  completed: completedInputs.length,
+                  inputs: allInputs,
                   hasUnfinished: hasUnfinishedInputs,
                 }
               : undefined

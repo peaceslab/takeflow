@@ -328,7 +328,7 @@ export function displayImageModelName(id: string) {
   return id;
 }
 
-export function specForModel(id: string): ImageModelSpec {
+export function specForModel(id: string, channel?: string): ImageModelSpec {
   const exact = IMAGE_MODEL_SPECS.find((item) => item.id === id);
   if (exact) return exact;
   const key = id.toLowerCase();
@@ -359,6 +359,8 @@ export function specForModel(id: string): ImageModelSpec {
     return { id, name: id, resolutions, qualities: [] };
   }
   if (/kling/.test(key)) return { id, name: id, resolutions: ["1K", "2K"], qualities: [] };
+  if (channel === "dashscope" && /^qwen-image-2\.0/.test(key)) return { id, name: id, resolutions: ["1K", "2K"], qualities: [], maxReferences: 3 };
+  if (channel === "dashscope" && /^qwen-image-edit/.test(key)) return { id, name: id, resolutions: ["1K"], qualities: [], maxReferences: 3 };
   if (/^wanx?\d/.test(key)) return { id, name: id, resolutions: ["1K"], qualities: [] };
   if (key.includes("pro") || key.includes("max")) {
     return { id, name: id, resolutions: FULL_RES, qualities: ALL_QUALITY };
@@ -426,94 +428,6 @@ export function buildImageUpstreamBody(params: {
   };
 }
 
-function uniqueAttempts(
-  items: Array<{ asyncMode: boolean; body: Record<string, unknown> }>,
-) {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    const key = JSON.stringify(item);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-export function gptImageAttempts(params: {
-  model: string;
-  prompt: string;
-  n?: number;
-  size?: string;
-  quality?: string;
-  ratio?: string;
-  resolution?: string;
-}) {
-  const requested =
-    params.size ||
-    SIZE_TABLE[(params.resolution as ImageResolution) || "1K"]?.[normalizeImageRatio(params.ratio)] ||
-    gptCompatibleSize(params.ratio);
-  const compatible = gptCompatibleSize(params.ratio);
-  const fallback = gptFallbackSize(params.ratio);
-  const quality = params.quality || "low";
-  const n = Math.min(4, Math.max(1, Math.round(Number(params.n) || 1)));
-  const model = params.model || "gpt-image-2";
-  const prompt = params.prompt;
-  const ratio = params.ratio || "1:1";
-  const resolution = params.resolution || "1K";
-  return uniqueAttempts([
-    {
-      asyncMode: true,
-      body: {
-        model,
-        prompt,
-        n,
-        size: requested,
-        quality,
-        aspect_ratio: ratio,
-        resolution,
-        response_format: "url",
-      },
-    },
-    {
-      asyncMode: false,
-      body: { model, prompt, n, size: requested, quality, aspect_ratio: ratio, resolution },
-    },
-    {
-      asyncMode: true,
-      body: { model, prompt, n, size: compatible, quality, aspect_ratio: ratio, resolution },
-    },
-    {
-      asyncMode: true,
-      body: { model, prompt, n, size: fallback, aspect_ratio: ratio, resolution },
-    },
-  ]);
-}
-
-export function genericImageAttempts(params: {
-  model: string;
-  prompt: string;
-  n?: number;
-  size?: string;
-  ratio?: string;
-  resolution?: string;
-}) {
-  const size = params.size || "1024x1024";
-  const n = Math.min(4, Math.max(1, Math.round(Number(params.n) || 1)));
-  const model = params.model;
-  const prompt = params.prompt;
-  const ratio = params.ratio || "1:1";
-  const resolution = params.resolution || "1K";
-  return uniqueAttempts([
-    {
-      asyncMode: true,
-      body: { model, prompt, n, size, aspect_ratio: ratio, resolution },
-    },
-    {
-      asyncMode: false,
-      body: { model, prompt, n, size, aspect_ratio: ratio, resolution },
-    },
-  ]);
-}
-
 const seedreamTable = {...SIZE_TABLE,"1K":sizeRow(seedreamSizes["1K"]),"2K":sizeRow(seedreamSizes["2K"])};
 export function sizeTableForModel(model: string) {
   if (/seedream[-_.]5[-.]5/i.test(model)) return seedreamTable;
@@ -576,7 +490,7 @@ export function clampImageParams(params: Partial<ImageGenParams>): ImageGenParam
   if (params.channel === "mee3") return clampImageParams({ ...params, channel: undefined, model: undefined });
   const model = params.model?.trim() || DEFAULT_IMAGE_PARAMS.model;
   const channel = params.channel?.trim() || legacyImageChannel();
-  const spec = specForModel(model);
+  const spec = specForModel(model, channel);
   const resolution =
     params.resolution && spec.resolutions.includes(params.resolution)
       ? params.resolution

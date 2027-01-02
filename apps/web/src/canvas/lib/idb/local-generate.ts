@@ -10,6 +10,7 @@ import {
   catalogChannels,
   catalogModelName,
   findCatalogModel,
+  protocolsFor,
   MODEL_PROTOCOLS,
   modelOptions,
   parseSelection,
@@ -87,6 +88,8 @@ export function listLocalTasks() {
 
 const label = (value: string) => ({ value, label: value });
 
+const QWEN_VOICES = [{ value: "Cherry", label: "Cherry" }];
+const GEMINI_VOICES = ["Kore", "Puck", "Zephyr", "Charon", "Leda"].map(value => ({ value, label: value }));
 const SPEECH_VOICES = [
   { value: "alloy", label: "Alloy" },
   { value: "ash", label: "Ash" },
@@ -104,7 +107,7 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
   await hydrateChannelSettings();
   const settings = loadChannelSettings();
   const images = modelOptions(settings, "image").map((option): ApiProviderInfo => {
-    const spec = specForModel(option.model.id);
+    const spec = specForModel(option.model.id, option.channelId);
     return {
       id: option.value,
       name: option.model.name,
@@ -126,7 +129,7 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
     };
   });
   const videos = modelOptions(settings, "video").map((option): ApiProviderInfo => {
-    const spec = specForVideoModel(option.model.id,option.channelId);
+    const spec = specForVideoModel(option.model.id, option.channelId, undefined, option.model.protocol);
     const soundToggle = spec.limits.sound;
     return {
       id: option.value,
@@ -172,10 +175,22 @@ export async function listLocalProviders(): Promise<ApiProviderInfo[]> {
   return [...texts, ...images, ...videos, ...audios];
 }
 
+// The Seed TTS sample voice ID exceeds JavaScript's safe integer range.
+const SEED_TTS_VOICE = { value: "7595874500562915867", label: "Seed 默认音色" };
+
 const mediaVoiceCache = new Map<string, Promise<Array<{ value: string; label: string }>>>();
 
-async function voicesFor(option: { channelId: string; model: { id: string; protocol: string } }) {
-  if (option.model.protocol !== "media-audio") return SPEECH_VOICES;
+async function voicesFor(option: { channelId: string; model: { id: string; protocol: string; voices?: string[] } }) {
+  if (option.model.protocol === "openrouter-speech") {
+    return option.model.voices?.length
+      ? option.model.voices.map(value => ({ value, label: value }))
+      : [{ value: "", label: "模型默认音色" }];
+  }
+  if (option.model.protocol === "token75-audio") return [SEED_TTS_VOICE];
+  if (option.model.protocol === "dashscope-speech") return QWEN_VOICES;
+  if (option.model.protocol === "gemini-speech") return GEMINI_VOICES;
+  if (option.model.protocol === "openai-speech") return SPEECH_VOICES;
+  if (option.model.protocol !== "media-audio") return [{ value: "", label: "模型默认音色" }];
   const settings = loadChannelSettings();
   const channel = catalogChannels(settings).find((item) => item.id === option.channelId);
   if (!channel?.apiKey.trim() || !channel.baseUrl.trim()) return [{ value: "", label: "默认音色" }];
@@ -856,7 +871,7 @@ export async function submitLocalImage(body: Record<string, unknown>) {
     kind: "image",
     aspectRatio: params.ratio,
     resolution: params.resolution,
-    params: { ...base.params, count: params.count, quality: specForModel(model).qualities.length ? params.quality : undefined },
+    params: { ...base.params, count: params.count, quality: specForModel(model, target.channelId).qualities.length ? params.quality : undefined },
   };
   const task = createTask("image", prompt, history, body.taskId);
   resumeMeta.set(task.id, {
@@ -880,6 +895,7 @@ async function runImage(
 ) {
   try {
     await acceptJob("/api/generate/image", {
+      channelId: target.channelId,
       protocol: target.protocol,
       baseUrl: target.baseUrl,
       apiKey: target.apiKey,
@@ -1003,20 +1019,26 @@ async function runVideo(
 export async function submitLocalAudio(body: Record<string, unknown>) {
   await hydrateChannelSettings();
   const { target, model, name } = resolveTarget(body.provider, "audio");
-  if (target.protocol !== "openai-speech" && target.protocol !== "media-audio") {
-    throw new Error("这个模型的协议还不能生成语音，请在设置里改成 OpenAI 语音或媒体接口语音");
+  if (!protocolsFor("audio").some(item => item.id === target.protocol)) {
+    throw new Error("画布暂不支持该语音协议，请在设置里检查模型协议");
   }
   const prompt = String(body.prompt || "").trim();
   if (!prompt) throw new Error("请先填写要朗读的文字");
   const requestedVoice = typeof body.voice === "string" ? body.voice.trim() : "";
-  const voice =
-    target.protocol === "media-audio"
-      ? SPEECH_VOICES.some((item) => item.value === requestedVoice)
-        ? ""
-        : requestedVoice
-      : SPEECH_VOICES.some((item) => item.value === requestedVoice)
-        ? requestedVoice
-        : SPEECH_VOICES[0].value;
+  const openAiVoice = SPEECH_VOICES.some((item) => item.value === requestedVoice);
+  let voice = openAiVoice ? requestedVoice : SPEECH_VOICES[0].value;
+  if (target.protocol === "token75-audio") {
+    voice = !requestedVoice || openAiVoice ? SEED_TTS_VOICE.value : requestedVoice;
+  } else if (target.protocol === "openrouter-speech") {
+    const voices = findCatalogModel(loadChannelSettings(), target.channelId, model).model?.voices;
+    voice = voices?.includes(requestedVoice) ? requestedVoice : voices?.[0] || "";
+  } else if (target.protocol === "dashscope-speech") {
+    voice = QWEN_VOICES[0].value;
+  } else if (target.protocol === "gemini-speech") {
+    voice = GEMINI_VOICES.some(item => item.value === requestedVoice) ? requestedVoice : "Kore";
+  } else if (target.protocol !== "openai-speech") {
+    voice = openAiVoice ? "" : requestedVoice;
+  }
   const base = canvasRecord(body, prompt, name);
   const history: GenerationRecord = {
     ...base,

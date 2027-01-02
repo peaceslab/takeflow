@@ -122,7 +122,15 @@ export function ModelCatalogEditor({
         return;
       }
       const fetched = result.models || [];
+      if (!fetched.length) {
+        setFeedback({ ok: false, text: result.note || "未读取到模型，已保留原有配置。请核对地址或手动添加模型 ID。" });
+        return;
+      }
       const merged = mergeFetchedModels(models, fetched, channelId);
+      if (result.note) {
+        const seen = new Set(merged.models.map(model => model.id));
+        merged.models.push(...models.filter(model => !seen.has(model.id)));
+      }
       let sync = result.note??"";
       if (channelId === "token75") {
         const catalog: Record<string, VideoLimits> | null = await fetch("/api/token75/video-limits")
@@ -148,10 +156,7 @@ export function ModelCatalogEditor({
       }));
       setFeedback({
         ok: true,
-        text:
-          fetched.length === 0
-            ? "连接成功，但渠道没有返回模型列表，请手动添加模型 ID。"
-            : `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个（默认未启用）` : ""}。` + sync,
+        text: `拉到 ${fetched.length} 个模型${merged.added ? `，新加入 ${merged.added} 个（默认未启用）` : ""}。` + sync,
       });
     } catch {
       setFeedback({ ok: false, text: "无法请求本地代理" });
